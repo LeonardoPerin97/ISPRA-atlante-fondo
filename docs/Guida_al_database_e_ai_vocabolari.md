@@ -8,6 +8,196 @@ L’installazione predefinita usa `data/catalogo.sqlite3`. Al primo avvio `init_
 
 SQLite usa le chiavi esterne su ogni connessione. All’avvio viene controllata l’integrità dei riferimenti. Lo schema attuale si legge in `models.py`. Un catalogo esistente compatibile può contenere le colonne storiche `documents.publication_month`, `documents.territorial_scale` e `document_areas.scope_role`. Il modello attuale usa i campi documentati qui e ricava la copertura dalle aree collegate. [`models.py`](../app/models.py) · [`database.py`](../app/database.py)
 
+## Le 23 tabelle spiegate una per una
+
+Questa sezione aiuta a leggere il database anche senza familiarità con SQL. Descrive lo schema della versione 4.0.48. Gli esempi di documenti sono dimostrativi. Le corrispondenze territoriali si riferiscono all’anagrafica distribuita con questa versione.
+
+Una **tabella** contiene righe dello stesso tipo, ad esempio documenti o territori. Una **chiave primaria** identifica una riga. Una **chiave esterna** collega una riga a quella di un’altra tabella. Una tabella di associazione permette di collegare più elementi, come uno studio e i suoi comuni.
+
+Per orientarti rapidamente, parti da `documents` per leggere le schede, da `contributions` per ritrovare gli Excel caricati e da `document_origins` per ricostruire da quale file e da quale riga arriva una scheda.
+
+### Territori
+
+#### `areas`
+
+**Risponde alla domanda «Quali territori conosce l’Atlante e dove si trovano?»** Contiene una riga per ciascuna regione, provincia o comune, con nome, tipo, codice territoriale e identificativo interno. `is_historical` indica le aree storiche.
+
+Il campo `parent_id` collega ogni territorio al livello superiore. Per esempio, Frascati rimanda alla provincia di Roma, che rimanda al Lazio. Questo permette di risalire dal comune alla regione quando nell’Excel è indicato soltanto un comune riconosciuto.
+
+`id` è l’identificativo interno usato nei collegamenti del database. `code` è il codice territoriale, conservato come testo per mantenere anche gli zeri iniziali. Entrambi compaiono nell’esempio di `area_relations` più sotto.
+
+#### `area_aliases`
+
+**Conserva i nomi alternativi e le sigle riconosciuti per uno stesso territorio.** Collega la grafia alternativa all’area tramite `area_id`. Per esempio, la sigla `AG` permette di riconoscere Agrigento.
+
+Il caricamento normalizza le grafie. In SQLite potresti quindi leggere un alias in minuscolo o con trattini. Il nome visualizzato dell’area si trova in `areas.name`.
+
+#### `area_relations`
+
+**Registra le corrispondenze tra territori la cui delimitazione è cambiata nel tempo.** Nella versione 4.0.48 contiene una relazione già caricata dall’anagrafica di riferimento.
+
+| Campo | Valore nell’anagrafica distribuita | Significato |
+| --- | --- | --- |
+| `id` | `1` | Identificativo della relazione. |
+| `source_id` | `8027` | Rimanda alla riga di Carbonia-Iglesias in `areas`. |
+| `target_id` | `127` | Rimanda alla riga di Sud Sardegna in `areas`. |
+| `relation_type` | `partial_overlap` | I territori hanno una sovrapposizione parziale. |
+| `valid_from` | `2005` | Anno iniziale riportato nel riferimento storico. |
+| `valid_to` | `2016` | Anno finale riportato nel riferimento storico. |
+| `source` | Collegamenti alle fonti | Documentazione della corrispondenza territoriale. |
+
+I numeri `8027` e `127` sono gli ID interni delle aree. Aprendo le due righe in `areas`, trovi rispettivamente i codici territoriali `107` e `111`. Gli ID possono dipendere dalla storia del database. La query seguente mostra nomi e codici collegati alla relazione nel catalogo che stai consultando.
+
+```sql
+SELECT r.id,
+       r.source_id, a.name AS area_origine, a.code AS codice_origine,
+       r.target_id, b.name AS area_collegata, b.code AS codice_collegato,
+       r.relation_type, r.valid_from, r.valid_to, r.source
+FROM area_relations AS r
+JOIN areas AS a ON a.id = r.source_id
+JOIN areas AS b ON b.id = r.target_id;
+```
+
+Immagina di caricare uno studio che indica la provincia storica Carbonia-Iglesias e il comune di Iglesias. Nell’anagrafica distribuita con questa versione, Iglesias è associato a Sud Sardegna. La relazione consente di riconoscere una combinazione plausibile e di segnalare **«Appartenenza storica da verificare»**. Per attribuire con certezza il comune alla provincia storica occorre verificare la fonte dello studio.
+
+La gerarchia ordinaria comune–provincia–regione è descritta da `areas.parent_id`. La sovrapposizione storica è gestita con un controllo specifico. L’attribuzione dello studio all’intero territorio della provincia collegata richiede le aree effettivamente dichiarate e verificate.
+
+#### `document_areas`
+
+**Risponde alla domanda «Quali territori riguarda questo documento?»** Ogni riga collega un documento a un’area, tramite `document_id` e `area_id`. Uno studio che riguarda tre comuni può avere tre associazioni comunali.
+
+`source_label` conserva la denominazione di origine. `needs_review` e `resolution_note` descrivono le associazioni territoriali da verificare. Per trovare le schede relative a Frascati si parte da questa tabella e si leggono le informazioni delle aree in `areas` e dei documenti in `documents`.
+
+### Schede, fonti, matrici e parametri
+
+#### `documents`
+
+**È la scheda principale del documento.** Ogni riga ha un codice stabile come `AF-00001` e contiene titolo, sottotitolo, tipologia, autori, anno, tipo di fondo, sintesi, note, descrizione dell’area e periodo di campionamento.
+
+La scheda riunisce i metadati bibliografici. I collegamenti a territori, matrici, parametri e fonti sono conservati nelle relative tabelle di associazione. Una correzione del titolo modifica questa riga mantenendo lo stesso codice di catalogo.
+
+#### `document_links`
+
+**Conserva i riferimenti per accedere alle fonti del documento.** Ogni riferimento ha un’etichetta (`label`), una destinazione (`target`) e un tipo (`link_type`). `document_id` identifica la scheda a cui appartiene.
+
+Se nella cella `link_documento` inserisci tre URL separati da `|`, l’importazione può creare tre riferimenti associati alla stessa scheda. I tipi previsti comprendono PDF, pagina di pubblicazione e riferimento di archivio interno. Un riferimento di archivio può essere una descrizione testuale.
+
+#### `matrices`
+
+**Contiene le matrici ambientali registrate attraverso i documenti del catalogo.** Una riga può rappresentare, per esempio, Suolo e sottosuolo oppure Acque sotterranee. `name` è il nome visualizzato, `slug` la forma usata per la ricerca.
+
+Una stessa matrice viene riutilizzata da più schede tramite `document_matrices`. I nomi ammessi e i loro sinonimi di base sono definiti anche nel codice dell’applicazione.
+
+#### `document_matrices`
+
+**Indica quali matrici tratta ciascun documento.** Ogni associazione contiene `document_id` e `matrix_id`. Uno studio che esamina suoli e acque sotterranee avrà due associazioni.
+
+Una matrice può essere associata alla scheda anche quando la fonte catalogata lascia imprecisati i parametri analitici.
+
+#### `parameters`
+
+**Contiene i parametri registrati attraverso i documenti del catalogo.** `code` identifica il parametro, per esempio `AS` per arsenico. `name` contiene la sua etichetta.
+
+La presenza di un codice in questa tabella permette di riutilizzare lo stesso parametro in più documenti e matrici. Il vocabolario ammesso dall’importazione comprende anche le voci di base distribuite con l’app e le aggiunte approvate.
+
+#### `document_parameters`
+
+**Indica quale parametro viene trattato in quale matrice di quale documento.** Ogni riga contiene la terna `document_id`, `matrix_id`, `parameter_id`.
+
+Uno studio potrebbe trattare arsenico nel suolo e piombo nelle acque sotterranee. Le due righe conservano questa distinzione. La terna rappresenta l’associazione bibliografica tra studio, matrice e parametro. Le concentrazioni delle singole misure richiederebbero una struttura dedicata.
+
+#### `parameter_definitions`
+
+**Conserva i parametri aggiunti al vocabolario di base e approvati dall’amministratore.** Ogni voce contiene il codice (`code`) e la sua etichetta (`label`). Una nuova definizione può essere registrata dalla pagina Vocabolari prima di essere usata in uno studio.
+
+Il vocabolario di base è distribuito con il codice dell’applicazione. In un catalogo appena creato puoi quindi scegliere i parametri di base anche quando `parameters` e `parameter_definitions` sono ancora vuote. `parameters` registra le voci usate nelle schede, mentre `parameter_definitions` conserva le definizioni aggiunte al registro di base.
+
+#### `parameter_aliases`
+
+**Conserva i sinonimi aggiunti per riconoscere un parametro.** `alias` contiene la grafia registrata, `key` la sua forma normalizzata e `code` il parametro a cui viene ricondotta.
+
+Per esempio, un amministratore può associare una grafia verificata di «Cromo totale» al codice `CR_TOT`. Il codice può appartenere al vocabolario di base oppure alle definizioni aggiunte. Un nuovo sinonimo amplia i modi di riconoscere un parametro già identificato.
+
+### Excel, contributi e provenienza
+
+#### `contributions`
+
+**Rappresenta la pratica aperta con il caricamento di un Excel.** Conserva proprietario, nome del file, stato, revisione, scelte di correzione, nota in bozza, conteggio delle righe e avvisi dell’ultima verifica.
+
+Il campo `workbook` contiene i byte dell’Excel originale. `decisions` conserva le scelte correnti di revisione. `decision_drafts` conserva le bozze delle decisioni editoriali. Le informazioni strutturate sono memorizzate in JSON.
+
+La pratica può essere in bozza, inviata, restituita per correzioni o conclusa. Nel flusso Excel, l’approvazione dell’amministratore rende effettive le operazioni sulle schede del catalogo.
+
+#### `contribution_events`
+
+**È la cronologia della pratica.** Ogni evento è collegato a un contributo e all’account che ha eseguito l’operazione. Conserva azione, data, nota, eventuale riferimento a riga o campo e, quando prevista, un’istantanea della versione.
+
+Per esempio, una pratica può avere eventi di creazione, invio, richiesta di correzioni e pubblicazione. `contributions` descrive lo stato corrente, mentre questa tabella permette di ricostruire il percorso che lo ha prodotto.
+
+#### `import_batches`
+
+**Registra le operazioni di importazione nel catalogo.** Conserva nome del file, formato, numero di righe e data. Per un file, `sha256` è l’impronta digitale calcolata sui suoi byte e permette di riconoscere lo stesso contenuto.
+
+Sono registrate qui anche le modifiche dal browser, con formato `web` e una chiave generata per l’operazione. La pratica di caricamento e revisione si consulta in `contributions`. La provenienza dei dati effettivamente registrati si ricostruisce da `import_batches` e `document_origins`.
+
+#### `document_origins`
+
+**Risponde alla domanda «Da quale file e da quale riga arriva questa scheda?»** Collega un’importazione, il foglio e il numero di riga al documento effettivamente salvato. `raw_json` contiene i dati letti e `normalized_json` quelli convalidati, con le informazioni previste per correzioni e decisioni.
+
+Una scheda può avere più provenienze. Se una riga Excel viene ricondotta a un documento già presente con gli stessi dati, l’Atlante può aggiungere una provenienza lasciando invariato il contenuto della scheda. Questo corrisponde alla dicitura **Riga integrata senza modifiche**. La provenienza consente di ritrovare anche le modifiche effettuate dal browser.
+
+### Accorpamenti e visibilità
+
+#### `document_merges`
+
+**Conserva lo storico degli accorpamenti tra doppioni.** Registra l’ID mantenuto (`kept_id`), l’ID accorpato (`retired_id`), il curatore, la data e un rapporto dettagliato in `report_json`.
+
+Se due schede descrivono lo stesso studio, questa tabella documenta la scelta di riunirle. Lo storico mantiene gli identificativi coinvolti nell’operazione anche in caso di ulteriori accorpamenti.
+
+#### `document_redirects`
+
+**Permette di raggiungere la scheda conservata usando un vecchio ID.** `source_id` è l’identificativo accorpato e `target_id` quello della scheda attiva.
+
+Dopo un accorpamento, un collegamento al vecchio codice continua così a portare alla scheda corretta. Il rapporto dettagliato dell’operazione resta in `document_merges`.
+
+#### `document_visibility_events`
+
+**Registra i ritiri e i ripristini delle schede nel catalogo.** Ogni evento contiene ID del documento, stato di ritiro (`withdrawn`), amministratore, data e motivazione.
+
+L’evento più recente determina la visibilità della scheda. La sequenza degli eventi permette di ricostruire quando e perché uno studio è stato ritirato e successivamente ripristinato.
+
+### Utenti e funzionamento interno
+
+#### `accounts`
+
+**Contiene gli account dell’Atlante.** Conserva nome utente, ruolo, abilitazione, hash per verificare la password e informazioni per gli inviti con scadenza. I ruoli previsti sono Lettore, Contributore e Amministratore.
+
+Contiene anche il numero di tentativi di accesso e l’eventuale blocco temporaneo. `id` permette di collegare un account ai contributi caricati, agli eventi e alle sessioni.
+
+#### `login_sessions`
+
+**Rappresenta le sessioni di accesso all’applicazione.** Collega l’impronta del token di sessione (`token_hash`) all’account, con scadenza (`expires`) e token di protezione dei moduli (`csrf`).
+
+Serve a riconoscere l’utente che ha già eseguito l’accesso mentre passa da una pagina all’altra. Le informazioni della sessione hanno una durata limitata. Le informazioni dell’account sono conservate in `accounts`.
+
+#### `document_id_counter`
+
+**Genera i numeri progressivi dei documenti.** Contiene una sola riga, con `id` uguale a `1` e `last_number` che indica l’ultimo numero assegnato.
+
+Se l’ultimo progressivo è `27`, la successiva nuova scheda può ricevere `AF-00028`. L’incremento avviene nella stessa transazione che crea la scheda e viene confermato insieme al salvataggio. Gli accorpamenti possono lasciare intervalli nella sequenza degli ID attivi.
+
+#### `import_validation_generation`
+
+**Permette di riconoscere un’anteprima basata su dati del catalogo nel frattempo cambiati.** Contiene una sola riga, con `id` uguale a `1` e il contatore `generation`.
+
+Per SQLite, le scritture sulle tabelle rilevanti per la verifica aggiornano questo contatore. Se un altro processo modifica i dati mentre una persona sta controllando un Excel, l’app può invalidare la precedente verifica e controllare nuovamente l’anteprima. L’incremento è confermato o annullato insieme alla scrittura che lo ha causato.
+
+### Un esempio completo di lettura
+
+Per uno studio dimostrativo sui suoli di Frascati, la scheda bibliografica si trova in `documents`. `document_areas` la collega a Frascati in `areas`. `document_matrices` la collega alla matrice Suolo e sottosuolo e `document_parameters` associa i parametri trattati a quella matrice. Le fonti si consultano in `document_links`.
+
+Se lo studio è arrivato da un Excel, `document_origins` permette di risalire al file e alla riga attraverso `import_batches`. Per leggere chi ha caricato il file e come è stata svolta la revisione, si consultano `contributions`, `contribution_events` e gli account collegati.
+
 ## Documenti e relazioni
 
 Il documento è il record centrale. Una matrice può avere più parametri nello stesso documento. La chiave esterna composta di `document_parameters` garantisce che ogni parametro sia associato a una matrice di quel documento. Le frecce vanno dal record di riferimento alle righe che lo usano.
