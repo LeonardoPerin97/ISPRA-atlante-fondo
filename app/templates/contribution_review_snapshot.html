@@ -1,0 +1,21 @@
+{% extends "import_base.html" %}
+{% set withdrawal = comparison_event.action == "withdrawn" %}
+{% block heading %}{{ "Ritiro del contributo" if withdrawal else "Restituzione del contributo" }}{% endblock %}
+{% block import_content %}
+<p><a href="{{ navigation.detail('import_preview', draft_id=record.id) }}#cronologia-contributo">Torna alla cronologia del contributo</a></p>
+<p class="import-wrap">{{ record.filename }}</p>
+{% if comparison_event.note %}
+<section class="panel import-card contribution-notes" aria-labelledby="richiesta-iniziale">
+  <h2 id="richiesta-iniziale">Richiesta di correzioni</h2>
+  <p>{{ author }} · <time>{{ comparison_event.created_at|import_time }}</time></p>
+  {% if comparison_event.location %}<p class="import-wrap">{{ comparison_event.location }}</p>{% endif %}
+  <p class="import-wrap">{{ comparison_event.note }}</p>
+</section>
+{% endif %}
+{% if comparison %}
+{% include "contribution_comparison.html" %}
+{% else %}
+<p>{{ "Ritirato da" if withdrawal else "Restituito da" }} <strong>{{ author }}</strong> · {{ comparison_event.created_at|import_time }}</p>
+<p>Il confronto dei campi non è disponibile per questa versione. Le versioni inviate restano consultabili nella cronologia.</p>
+{% endif %}
+{% endblock %}

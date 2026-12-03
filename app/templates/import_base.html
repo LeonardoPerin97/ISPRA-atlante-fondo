@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Importa e verifica Excel · Atlante del Fondo{% endblock %}
+{% block extra_head %}
+<link rel="stylesheet" href="{{ url_for('static', path='import.css') }}?v={{ request.app.version }}">
+{% block import_head %}{% endblock %}
+{% endblock %}
+{% block content %}
+<div class="import-shell">
+  <section class="import-intro">
+    {% block eyebrow %}{% endblock %}
+    <h1>{% block heading %}Importa e verifica Excel{% endblock %}</h1>
+    {% if step %}
+    <ol class="import-steps" aria-label="Passaggi dell’importazione">
+      {% for label in ("Scegli il file", "Controlla l’anteprima", "Approva e pubblica" if request.state.user.role == "admin" else "Invia per approvazione") %}
+      <li{% if loop.index == step %} aria-current="step"{% endif %}>
+        <span aria-hidden="true">{{ loop.index }}</span>{{ label }}
+      </li>
+      {% endfor %}
+    </ol>
+    {% endif %}
+  </section>
+  {% block import_content %}{% endblock %}
+</div>
+{% endblock %}

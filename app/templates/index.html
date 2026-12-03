@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% set body_class = "catalogue-home" %}
+
+{% block title %}Ricerca · Atlante del Fondo{% endblock %}
+
+{% block content %}
+  <section class="catalogue-intro" aria-labelledby="catalogue-title">
+    <h1 id="catalogue-title">Trova studi e documenti sui valori di fondo geochimico</h1>
+    <p>L’Atlante del Fondo di ISPRA raccoglie studi, rapporti e altre fonti sui valori di fondo geochimico in Italia.</p>
+    <p>Usa i filtri per cercare le fonti disponibili per area geografica, matrice ambientale, parametro analitico e tipo di fondo.
+      La dashboard riepiloga i risultati della ricerca. Per aprire la scheda di un documento, clicca sul suo titolo nell’elenco.</p>
+    <nav class="catalogue-intro-actions" aria-label="Esplora il catalogo">
+      <a class="button button-secondary" href="#filtri-territoriali">Vai ai filtri</a>
+      <a class="button button-secondary" href="#dashboard">Vai alla dashboard</a>
+    </nav>
+  </section>
+
+  <div data-dashboard-part="filters">{% include "partials/filters.html" %}</div>
+  <div class="catalogue-results">
+    <div data-dashboard-part="results">{% if not year_errors %}{% include "partials/results.html" %}{% endif %}</div>
+    <div data-dashboard-part="map">{% if not year_errors %}{% include "partials/map.html" %}{% endif %}</div>
+  </div>
+  <section class="catalogue-dashboard" id="dashboard" tabindex="-1" aria-labelledby="dashboard-title">
+    <h2 id="dashboard-title">Dashboard</h2>
+    <div data-dashboard-part="coverage">
+      {% if year_errors %}
+      <p class="dashboard-context">Correggi l’anno nei filtri per aggiornare la dashboard.</p>
+      {% else %}
+      {% include "partials/coverage.html" %}
+      {% endif %}
+    </div>
+  </section>
+{% endblock %}

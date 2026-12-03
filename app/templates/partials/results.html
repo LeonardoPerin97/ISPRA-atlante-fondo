@@ -1,0 +1,105 @@
+<section class="panel results-panel" id="elenco-documenti" tabindex="-1" aria-labelledby="catalogue-results-title">
+    <div class="panel-heading">
+      <div class="catalogue-section-heading">
+        <h2 id="catalogue-results-title">{{ total }} {{ "documento catalogato" if total == 1 else "documenti catalogati" }}</h2>
+        <a class="catalogue-section-jump" href="#mappa">Vai alla mappa</a>
+      </div>
+      {% if total %}
+        <div class="results-actions">
+          <form class="results-page-control" method="get" action="/#elenco-documenti" data-results-navigation>
+            {% for name, value in filter_query_pairs %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+            <label for="results-page-size">Documenti per pagina</label>
+            <input id="results-page-size" type="number" inputmode="numeric" name="page_size" min="1" max="{{ max_page_size }}" value="{{ page_size }}" required>
+            <button class="button button-secondary" type="submit">Applica</button>
+          </form>
+          <a class="button button-secondary results-export" href="{{ url_for('export_results') }}{% if query_string %}?{{ query_string }}{% endif %}">Scarica risultati Excel</a>
+        </div>
+      {% endif %}
+    </div>
+
+    {% if documents %}
+      <div class="results-table-wrap">
+        <table class="results-table" role="table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th scope="col">Documento</th>
+              <th scope="col">Anno</th>
+              <th scope="col">Fondo</th>
+              <th scope="col">Matrici</th>
+              <th scope="col">Regione</th>
+              <th scope="col">Fonte</th>
+            </tr>
+          </thead>
+          <tbody role="rowgroup">
+            {% for document in documents %}
+              <tr role="row">
+                <td role="cell" class="result-document">
+                  <span class="document-id">{{ document.id }}</span>
+                  <a class="document-title" href="/documents/{{ document.id }}{% if return_token %}?ritorno={{ return_token|urlencode }}{% endif %}">{{ document.title }}</a>
+                  {% if document.subtitle %}<small>{{ document.subtitle }}</small>{% endif %}
+                </td>
+                <td role="cell" data-label="Anno">
+                  <span>{{ document.publication_year or '—' }}</span>
+                </td>
+                <td role="cell" data-label="Fondo"><span>{{ document.fund_type_label or '—' }}</span></td>
+                <td role="cell" data-label="Matrici">
+                  <div class="chip-list">
+                    {% for association in document.matrix_associations %}
+                      <span class="chip {{ association.matrix.name|matrix_color }}">
+                        {{ association.matrix.name }}
+                      </span>
+                    {% endfor %}
+                  </div>
+                </td>
+                <td role="cell" data-label="Regione">
+                  {% set names = result_regions[document.id] %}
+                  {% if names %}
+                    <span class="territory-scope">{{ names | join(', ') }}</span>
+                  {% else %}
+                    <span class="muted">—</span>
+                  {% endif %}
+                </td>
+                <td role="cell" data-label="Fonte">
+                  {% set online = document.links | selectattr('href') | list %}
+                  {% if online %}
+                    {% set source = online[0] %}
+                    <a class="source-link" href="{{ source.href }}" target="_blank" rel="noopener"
+                       title="{{ source.type_label }}">{{ "Pagina" if source.link_type == "pagina_pubblicazione" else source.type_label }} <span aria-hidden="true">↗</span></a>
+                    {% if document.links | length > 1 %}<small>+ {{ document.links | length - 1 }} riferimenti</small>{% endif %}
+                  {% elif document.links %}
+                    <span class="muted">Archivio interno</span>
+                  {% else %}
+                    <span class="muted">Non disponibile</span>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      {% if pages > 1 %}
+        <nav class="pagination results-pagination" aria-label="Paginazione">
+          <div class="results-page-links">
+            {% if page > 1 %}<a href="/?{{ results_query }}&page={{ page - 1 }}#elenco-documenti" data-preserve-scroll>← Precedente</a>{% endif %}
+            {% if page < pages %}<a href="/?{{ results_query }}&page={{ page + 1 }}#elenco-documenti" data-preserve-scroll>Successiva →</a>{% endif %}
+          </div>
+          <form class="results-page-control" method="get" action="/#elenco-documenti" data-results-navigation>
+            {% for name, value in results_query_pairs %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+            <label for="results-page-number">Vai a pagina</label>
+            <input id="results-page-number" type="number" inputmode="numeric" name="page" min="1" max="{{ pages }}"
+                   value="{{ page }}" aria-describedby="results-page-count" required>
+            <span id="results-page-count">di {{ pages }}</span>
+            <button class="button button-secondary" type="submit">Vai</button>
+          </form>
+        </nav>
+      {% endif %}
+    {% else %}
+      <div class="empty-state">
+        <span class="empty-icon">⌕</span>
+        <h3>Nessun documento trovato</h3>
+        <p>Prova a rimuovere uno o più filtri oppure modifica la parola chiave.</p>
+        <a class="button button-secondary" href="{{ reset_url }}" data-preserve-scroll>Mostra tutto il catalogo</a>
+      </div>
+    {% endif %}
+  </section>

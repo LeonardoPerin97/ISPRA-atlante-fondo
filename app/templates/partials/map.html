@@ -1,0 +1,67 @@
+  <section class="panel map-panel" id="mappa" tabindex="-1" aria-labelledby="map-title">
+    <div class="panel-heading map-heading">
+      <div class="catalogue-section-heading">
+        <h2 id="map-title">Mappa dei risultati</h2>
+        <a class="catalogue-section-jump" href="#elenco-documenti">Torna ai risultati</a>
+      </div>
+      <div class="map-controls">
+        <label class="map-level-field" for="map-level">Visualizza per</label>
+        <select id="map-level" class="map-level-select">
+          <option value="regione">Regione</option>
+          <option value="provincia">Provincia</option>
+        </select>
+      </div>
+    </div>
+    <p class="map-filter-note">I colori indicano il numero di documenti che corrispondono alla ricerca e ai filtri attivi.</p>
+    <div class="map-legend" id="map-legend" role="group" aria-label="Legenda del numero di documenti" hidden>
+      <span><i class="legend-swatch legend-empty" aria-hidden="true"></i> 0 documenti</span>
+      <span class="map-legend-range" id="map-legend-range" hidden>
+        <span id="map-legend-min">1</span>
+        <i class="legend-gradient" id="map-legend-gradient" aria-hidden="true"></i>
+        <span id="map-legend-max"></span>
+      </span>
+    </div>
+    <div class="italy-map-wrap" id="italy-map-wrap">
+      <svg id="italy-map" class="italy-map" viewBox="0 0 620 820" role="group" aria-labelledby="map-title map-description">
+        <desc id="map-description">Conteggi per regione e provincia. Seleziona un’area per applicare il filtro territoriale.</desc>
+      </svg>
+      <div id="region-tooltip" class="region-tooltip" role="status" aria-live="polite" hidden></div>
+      <p class="map-attribution"><span>Fonte geometrie:</span> Openpolis · dataset geojson-italy · limiti amministrativi ISTAT</p>
+    </div>
+    <p class="map-province-note" id="map-province-note" hidden>
+      I documenti localizzati sono associati alla provincia o a uno dei suoi comuni.
+      I generali sono associati alla regione, senza province o comuni indicati.
+    </p>
+    <p id="map-selection-status" class="map-selection-status" aria-live="polite"></p>
+    <section id="map-area-summary" class="map-area-summary" aria-labelledby="map-area-summary-title" hidden>
+      <h3 id="map-area-summary-title">Documenti nelle aree selezionate</h3>
+      <ul id="map-selected-areas" aria-live="polite"></ul>
+    </section>
+    <div id="map-selection-actions" class="map-selection-actions" hidden>
+      <span id="map-selection-count"></span>
+      <div class="map-selection-buttons">
+        <button id="apply-map-selection" class="button button-secondary" type="button">
+          Applica aree selezionate
+        </button>
+        <button id="clear-map-selection" class="map-selection-clear" type="button">
+          Deseleziona tutto
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    (() => {
+      const mapOptions = {
+        areaCounts: {{ map_counts | tojson }},
+        selectedLabels: {{ map_selected_labels | tojson }},
+        activeFilters: {{ map_active_filters | tojson }},
+        assetUrls: {
+          regione: "{{ url_for('static', path='italy_regions.map.json') }}",
+          provincia: "{{ url_for('static', path='italy_provinces.map.json') }}"
+        }
+      };
+      if (window.atlanteInitializeMap) window.atlanteInitializeMap(mapOptions);
+      else document.addEventListener("DOMContentLoaded", () => window.atlanteInitializeMap(mapOptions), { once: true });
+    })();
+  </script>

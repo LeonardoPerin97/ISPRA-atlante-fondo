@@ -1,0 +1,11 @@
+{% extends "import_base.html" %}
+{% from "notice.html" import message %}
+{% block heading %}Anteprima non disponibile{% endblock %}
+{% block import_content %}
+<section class="panel import-card">
+  <h2>{{ document.id }} · {{ document.title }}</h2>
+  {{ message("L’anteprima è scaduta o è già stata utilizzata. Riapri il documento per controllare i valori attuali.", "warning") }}
+  <div class="import-actions"><a class="button button-primary" href="{{ url_for('document_edit', document_id=document.id) }}">Riapri la modifica</a>
+  <a href="{{ url_for('document_detail', document_id=document.id) }}">Torna al documento</a></div>
+</section>
+{% endblock %}

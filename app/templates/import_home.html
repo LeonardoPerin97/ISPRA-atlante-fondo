@@ -1,0 +1,118 @@
+{% extends "import_base.html" %}
+{% set step = 1 %}
+{% block heading %}Importa e verifica Excel{% endblock %}
+{% block import_head %}
+<script defer src="{{ url_for('static', path='import-upload.js') }}?v={{ request.app.version }}"></script>
+{% endblock %}
+{% block import_content %}
+{% if request.state.user.role == "admin" %}
+<div class="import-actions import-home-actions">
+  <a class="button button-secondary" href="{{ url_for('import_home').include_query_params(stato='pending') }}#elenco-contributi">Contributi in attesa</a>
+</div>
+{% endif %}
+<section class="panel import-card">
+  <div class="panel-heading import-upload-heading">
+    <h2>Carica un Excel</h2>
+    <a class="button button-secondary" href="{{ url_for('import_template') }}">Scarica il template Excel</a>
+  </div>
+  <p class="import-help" id="excel-file-help">
+    Compila il foglio <strong>Documenti</strong> del template Excel e carica il file <strong>.xlsx</strong> salvato, fino a {{ max_file_mib }} MiB.
+    Ogni documento richiede un titolo e almeno una regione. Una provincia o un comune riconosciuto basta per ricavare la regione.
+    In <code>link_documento</code> puoi inserire più URL separati da <code>|</code>.
+    {% if request.state.user.role == "admin" %}Per aggiornare documenti già catalogati via Excel, carica il file di aggiornamento generato da terminale seguendo la guida.{% endif %}
+  </p>
+  {% if error %}<p class="import-alert error" role="alert">{{ error }}</p>{% endif %}
+  <form action="{{ url_for('import_upload') }}" method="post" enctype="multipart/form-data" class="import-fields">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div>
+      <label for="excel-file">File Excel</label>
+      <div class="import-file-picker" data-excel-picker>
+        <div class="import-file-control">
+          <input id="excel-file" name="file" type="file" accept=".xlsx"
+                 aria-describedby="excel-file-help" required>
+          <span class="button import-file-trigger" aria-hidden="true" hidden>Scegli il file</span>
+        </div>
+        <div class="import-file-selection" data-excel-selection hidden>
+          <span class="import-wrap" data-excel-filename></span>
+          <button class="button import-file-clear" type="button" data-excel-clear
+                  aria-label="Rimuovi il file selezionato" title="Rimuovi il file selezionato">×</button>
+        </div>
+      </div>
+    </div>
+    <div class="import-actions">
+      <button class="button button-primary import-upload-submit" type="submit">Controlla il file</button>
+    </div>
+  </form>
+</section>
+
+{% set list_url = url_for('import_home').include_query_params(autore=owner_id) if owner_id else url_for('import_home') %}
+{% set filtered_url = list_url.include_query_params(stato=state) %}
+<section class="panel import-card contribution-list" id="elenco-contributi" aria-labelledby="contribution-list-title">
+  <h2 id="contribution-list-title">Elenco dei contributi</h2>
+  <div class="contribution-counts" aria-label="Conteggi dei contributi">
+    {% for value, label in (('published', 'Contributi pubblicati'), ('pending', 'Contributi in attesa di approvazione')) %}
+    <a href="{{ list_url.include_query_params(stato=value) }}#elenco-contributi"{% if state == value %} aria-current="true"{% endif %}>
+      <strong>{{ counts.get(value, 0) }}</strong>{{ label }}
+    </a>
+    {% endfor %}
+  </div>
+  <form class="import-fields contribution-filters" method="get" action="{{ url_for('import_home') }}#elenco-contributi">
+    <label>Stato
+      <select name="stato">
+        <option value="">Tutti gli stati</option>
+        {% for value, label in contribution_states.items() %}
+        <option value="{{ value }}"{% if state == value %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    {% if request.state.user.role == "admin" %}
+    <label>Autore del contributo
+      <select name="autore">
+        <option value="0">Tutti gli autori</option>
+        {% for identity, author in authors %}
+        <option value="{{ identity }}"{% if owner_id == identity %} selected{% endif %}>{{ author }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    {% endif %}
+    <div class="import-actions">
+      <button class="button button-secondary" type="submit">Applica filtri</button>
+      {% if state or owner_id %}
+      <a href="{{ url_for('import_home') }}#elenco-contributi">Azzera filtri</a>
+      {% endif %}
+    </div>
+  </form>
+  {% if records %}
+  <div class="import-table-wrap">
+    <table class="import-table audit-fields contribution-table" role="table" aria-labelledby="contribution-list-title">
+      <thead role="rowgroup"><tr role="row">
+        <th scope="col">File</th><th scope="col">Autore</th><th scope="col">Stato</th>
+        <th scope="col">Documenti aggiunti</th><th scope="col">Documenti aggiornati</th><th scope="col">Ultima attività</th>
+      </tr></thead>
+      <tbody role="rowgroup">
+        {% for item in records %}
+        {% set added, updated = totals.get(item.id, (none, none)) %}
+        <tr role="row">
+          <th scope="row" class="import-wrap"><a href="{{ navigation.detail('archived_import', checksum=item.id) if item.legacy else navigation.detail('import_preview', draft_id=item.id) }}">{{ item.filename }}</a></th>
+          <td role="cell" data-label="Autore" class="import-wrap">{{ item.author or "—" }}</td>
+          <td role="cell" data-label="Stato"><span class="import-badge {{ 'review' if item.state in ('pending','returned') else 'ready' if item.state == 'published' else '' }}">{{ contribution_states[item.state] }}</span></td>
+          <td role="cell" data-label="Documenti aggiunti">{{ added if added is not none else "—" }}</td>
+          <td role="cell" data-label="Documenti aggiornati">{{ updated if updated is not none else "—" }}</td>
+          <td role="cell" data-label="Ultima attività"><time>{{ item.updated_at|import_time }}</time></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="import-help">{{ "Nessun contributo corrisponde ai filtri." if page == 1 and (state or owner_id) else "Nessun contributo in questa pagina." }}</p>
+  {% endif %}
+  {% if page > 1 or more %}
+  <nav class="pagination" aria-label="Pagine dei contributi">
+    {% if page > 1 %}<a href="{{ filtered_url.include_query_params(pagina=page-1) }}#elenco-contributi">← Precedente</a>{% endif %}
+    <span>Pagina {{ page }}</span>
+    {% if more %}<a href="{{ filtered_url.include_query_params(pagina=page+1) }}#elenco-contributi">Successiva →</a>{% endif %}
+  </nav>
+  {% endif %}
+</section>
+{% endblock %}

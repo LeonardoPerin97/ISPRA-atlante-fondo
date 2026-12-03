@@ -1,0 +1,57 @@
+{% extends "import_base.html" %}
+{% block title %}Modifica documenti · Atlante del Fondo{% endblock %}
+{% block heading %}Modifica documenti{% endblock %}
+{% block import_content %}
+{% set list_url = url_for('document_edit_list') %}
+{% set state_url = list_url.include_query_params(ritirati='1') if withdrawn else list_url %}
+{% set list_query = list_url.include_query_params(q=query, pagina=page).query %}
+{% if saved %}<p class="import-alert" role="status">Modifiche salvate.</p>{% endif %}
+<section class="panel import-card">
+  <nav class="history-sections" aria-label="Stato dei documenti">
+    <a href="{{ list_url.include_query_params(q=query) }}"{% if not withdrawn %} aria-current="page"{% endif %}>Pubblicati</a>
+    <a href="{{ list_url.include_query_params(q=query, ritirati='1') }}"{% if withdrawn %} aria-current="page"{% endif %}>Ritirati</a>
+  </nav>
+  <div class="panel-heading edit-list-heading">
+    <form class="edit-list-search" method="get" action="{{ list_url }}">
+      <label for="edit-list-query">{{ "Cerca nei documenti ritirati" if withdrawn else "Cerca nel catalogo" }}</label>
+      {% if withdrawn %}<input type="hidden" name="ritirati" value="1">{% endif %}
+      <div class="import-actions">
+        <input id="edit-list-query" type="search" name="q" value="{{ query }}" placeholder="Titolo, autore o ID" maxlength="200">
+        <button class="button button-primary" type="submit">Cerca</button>
+        {% if query %}<a href="{{ state_url }}">Azzera ricerca</a>{% endif %}
+      </div>
+    </form>
+    {% if not withdrawn %}<a class="button button-secondary" href="{{ url_for('merge_home') }}">Doppioni nel catalogo</a>{% endif %}
+  </div>
+  {% if documents %}
+    <p class="import-help">{{ total }} {{ "documento trovato" if total == 1 else "documenti trovati" }}</p>
+    <ul class="edit-document-list" aria-label="{{ 'Documenti ritirati' if withdrawn else 'Documenti da modificare' }}">
+      {% for document in documents %}
+        <li>
+          <a class="document-title import-wrap" href="{{ url_for('document_detail', document_id=document.id) if withdrawn else url_for('document_edit', document_id=document.id).include_query_params(elenco=list_query) }}">{{ document.title }}</a>
+          <div class="edit-document-meta import-wrap">
+            <span class="document-id">{{ document.id }}</span>
+            {% if document.authors %}<span>{{ document.authors }}</span>{% endif %}
+            {% if document.publication_year %}<span>{{ document.publication_year }}</span>{% endif %}
+          </div>
+        </li>
+      {% endfor %}
+    </ul>
+    {% if pages > 1 %}
+      <nav class="pagination" aria-label="Paginazione dei documenti da modificare">
+        {% if page > 1 %}<a href="{{ state_url.include_query_params(q=query, pagina=page - 1) }}">← Precedente</a>{% endif %}
+        <span>Pagina {{ page }} di {{ pages }}</span>
+        {% if page < pages %}<a href="{{ state_url.include_query_params(q=query, pagina=page + 1) }}">Successiva →</a>{% endif %}
+      </nav>
+    {% endif %}
+  {% elif total %}
+    <p>Nessun documento in questa pagina. <a href="{{ state_url.include_query_params(q=query) }}">Torna alla prima pagina</a>.</p>
+  {% elif query %}
+    <p>{{ "Nessun documento ritirato corrisponde alla ricerca." if withdrawn else "Nessun documento trovato." }}</p>
+  {% elif withdrawn %}
+    <p>Nessun documento ritirato.</p>
+  {% else %}
+    <p>Il catalogo è vuoto. <a href="{{ url_for('import_home') }}">Importa e verifica Excel</a>.</p>
+  {% endif %}
+</section>
+{% endblock %}

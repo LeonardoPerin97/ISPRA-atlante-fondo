@@ -1,0 +1,20 @@
+{% extends "import_base.html" %}
+{% block title %}{{ batch.filename }} · Atlante del Fondo{% endblock %}
+{% block heading %}Pubblicato{% endblock %}
+{% block import_content %}
+<section class="panel import-card">
+  <h2 class="import-wrap">{{ batch.filename }}</h2>
+  <p>Pubblicato il <time>{{ batch.imported_at|import_time }}</time> · {{ batch.row_count }} {{ "riga letta" if batch.row_count == 1 else "righe lette" }}</p>
+  <div class="import-actions">
+    <a class="button button-primary" href="{{ results_url }}">Vai ai documenti nell’elenco</a>
+    <a href="{{ navigation.back }}">Torna ai contributi</a>
+  </div>
+</section>
+<section class="panel import-card contribution-notes" aria-labelledby="legacy-history-heading">
+  <h2 id="legacy-history-heading">Cronologia dell’importazione</h2>
+  <div class="import-actions contribution-history-links">
+    <a href="{{ navigation.detail('import_history_report', checksum=batch.sha256).include_query_params(vista='correzioni') }}">Vedi correzioni e doppioni</a>
+    <a href="{{ url_for('import_history_report', checksum=batch.sha256) }}">Rapporto JSON dell’importazione</a>
+  </div>
+</section>
+{% endblock %}

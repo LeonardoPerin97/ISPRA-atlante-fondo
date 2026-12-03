@@ -1,0 +1,63 @@
+{% from "report_values.html" import value %}
+{% if comparison_event and comparison_event.action == "returned" %}
+{% set heading = "Modifiche alla restituzione" %}
+{% set target_label = "Versione restituita" %}
+{% set anchor = "modifiche-restituzione" %}
+{% set actor_label = "Restituito da" %}
+{% set empty_text = "I valori restituiti coincidono con la versione ricevuta." %}
+{% elif comparison_event and comparison_event.action == "withdrawn" %}
+{% set heading = "Modifiche al ritiro" %}
+{% set target_label = "Bozza riaperta" %}
+{% set anchor = "modifiche-ritiro" %}
+{% set actor_label = "Ritirato da" %}
+{% set empty_text = "La bozza riaperta coincide con la versione inviata prima del ritiro." %}
+{% else %}
+{% set heading = "Modifiche prima della pubblicazione" %}
+{% set target_label = "Versione pubblicata" %}
+{% set anchor = "modifiche-pubblicazione" %}
+{% set empty_text = "La pubblicazione riprende il contenuto dell’ultimo invio." %}
+{% endif %}
+<section class="panel import-card contribution-notes audit-history" id="{{ anchor }}" aria-labelledby="{{ anchor }}-titolo">
+  <h2 id="{{ anchor }}-titolo">{{ heading }}</h2>
+  {% if comparison_event %}<p>{{ actor_label }} <strong>{{ author }}</strong> · {{ comparison_event.created_at|import_time }}</p>{% endif %}
+  {% if comparison.total %}
+  <p class="import-help">
+    {{ comparison.total }} {{ "riga con differenze" if comparison.total == 1 else "righe con differenze" }}
+    rispetto {{ "alla versione inviata prima di questa azione" if comparison_event else "all’ultimo invio del contributore" }}.
+  </p>
+  {% for row in comparison.rows %}
+  <details class="import-subdetail audit-row"{% if comparison.total == 1 %} open{% endif %}>
+    <summary class="import-wrap">{{ row.sheet ~ " · " if row.sheet else "" }}Riga {{ row.line }}{% if row.title %} · {{ row.title }}{% endif %}</summary>
+    {% if row.id and not comparison_event %}<p>Documento pubblicato · <a href="{{ url_for('document_detail', document_id=row.id) }}">{{ row.id }}</a></p>{% endif %}
+    {% for decision in row.decisions %}<p>{{ decision }}</p>{% endfor %}
+    {% if row.fields %}
+    <table class="import-table audit-fields" role="table">
+      <thead role="rowgroup"><tr role="row">
+        <th scope="col">Campo</th><th scope="col">Versione inviata</th><th scope="col">{{ target_label }}</th>
+      </tr></thead>
+      <tbody role="rowgroup">
+        {% for field, old, new in row.fields %}
+        <tr role="row">
+          <th scope="row" role="rowheader">{{ field|import_field }}</th>
+          <td role="cell" data-label="Versione inviata">{{ value(old|import_document_value(field)) }}</td>
+          <td role="cell" data-label="{{ target_label }}">{{ value(new|import_document_value(field)) }}
+            <small class="field-author">{{ "Modificato da " ~ row.authors[field] if field in row.authors else "Autore della modifica non registrato" }}</small></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+  </details>
+  {% endfor %}
+  {% if comparison.pages > 1 %}
+  {% set comparison_url = navigation.current if request.method == "GET" else navigation.detail("import_preview", draft_id=record.id) %}
+  <nav class="pagination" aria-label="Pagine del confronto">
+    {% if comparison.page > 1 %}<a href="{{ comparison_url.include_query_params(pagina_modifiche=comparison.page-1) }}#{{ anchor }}">← Precedente</a>{% endif %}
+    <span>Pagina {{ comparison.page }} di {{ comparison.pages }}</span>
+    {% if comparison.page < comparison.pages %}<a href="{{ comparison_url.include_query_params(pagina_modifiche=comparison.page+1) }}#{{ anchor }}">Successiva →</a>{% endif %}
+  </nav>
+  {% endif %}
+  {% else %}
+  <p class="import-help">{{ empty_text }}</p>
+  {% endif %}
+</section>

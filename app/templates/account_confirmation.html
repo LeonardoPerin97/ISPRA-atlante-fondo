@@ -1,0 +1,37 @@
+{% extends "import_base.html" %}
+{% block heading %}{{ ('Conferma rinnovo invito' if row else 'Conferma invito') if invitation else 'Conferma modifica dei permessi' }}{% endblock %}
+{% block title %}Conferma operazione · Atlante del Fondo{% endblock %}
+{% block import_content %}
+<section class="panel import-card account-confirmation">
+  <h2 class="import-wrap">{{ name }}</h2>
+  <dl class="account-summary">
+    <div>
+      <dt>Ruolo{{ ' proposto' if row else '' }}</dt>
+      <dd>{{ role_label }}</dd>
+      {% if row and row.role != details.role %}<dd class="account-previous">Attuale: {{ roles[row.role] }}</dd>{% endif %}
+    </div>
+    {% if not invitation %}
+    <div>
+      <dt>Accesso proposto</dt>
+      <dd>{{ 'Abilitato' if details.active == '1' else 'Disabilitato' }}</dd>
+      {% if row.active != (details.active == '1') %}<dd class="account-previous">Attuale: {{ 'Abilitato' if row.active else 'Disabilitato' }}</dd>{% endif %}
+    </div>
+    {% endif %}
+  </dl>
+  {% if invitation %}
+  <p class="import-help">{% if row %}Il nuovo codice sostituirà quello precedente e abiliterà l’attivazione dell’account.{% else %}Verrà generato un codice monouso valido 48 ore.{% endif %}</p>
+  {% elif details.active == '0' and row.active %}
+  <p class="import-help">L’utente perderà l’accesso all’account. Le sessioni aperte verranno chiuse e gli eventuali inviti revocati.</p>
+  {% elif row.role != details.role %}
+  <p class="import-help">Le sessioni aperte per questo account verranno chiuse. Al prossimo accesso si applicheranno i nuovi permessi.</p>
+  {% endif %}
+  <form class="import-actions" method="post"
+        action="{{ url_for('account_invite') if invitation else url_for('account_access', identity=row.id) }}">
+    <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
+    <input type="hidden" name="conferma" value="{{ token }}">
+    {% for field, value in details.items() %}<input type="hidden" name="{{ field }}" value="{{ value }}">{% endfor %}
+    <a class="button button-secondary" href="{{ url_for('accounts_home') }}">Annulla</a>
+    <button type="submit" class="button button-primary">{{ 'Genera invito' if invitation else 'Conferma modifiche' }}</button>
+  </form>
+</section>
+{% endblock %}

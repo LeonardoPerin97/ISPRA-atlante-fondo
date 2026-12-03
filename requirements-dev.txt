@@ -1,0 +1,7 @@
+-r requirements.txt
+httpx==0.28.1
+playwright==1.62.0
+certifi==2026.10.19
+greenlet==3.5.5
+httpcore==1.0.9
+pyee==13.0.1

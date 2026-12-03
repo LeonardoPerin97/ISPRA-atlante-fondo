@@ -1,0 +1,67 @@
+{% extends "import_base.html" %}
+{% block title %}Doppioni nel catalogo · Atlante del Fondo{% endblock %}
+{% block heading %}Doppioni nel catalogo{% endblock %}
+{% block import_content %}
+<section class="import-merge-heading">
+  <p><a href="{{ url_for('document_edit_list') }}">← Modifica documenti</a></p>
+  <p class="import-lead">Confronta due documenti del catalogo. Se descrivono la stessa fonte, scegli quale ID conservare prima di accorparli.</p>
+</section>
+{% if error %}<p class="import-alert error" role="alert">{{ error }}</p>{% endif %}
+<section class="panel import-card">
+  <h2>Coppie da verificare</h2>
+  <p>Un PDF o dati bibliografici in comune sono indizi. Apri il confronto per verificare le corrispondenze.</p>
+  {% if pairs %}
+  <div class="import-table-wrap">
+    <table class="import-table">
+      <thead><tr><th scope="col">Primo documento</th><th scope="col">Secondo documento</th><th scope="col">Indizi</th><th scope="col">Confronto</th></tr></thead>
+      <tbody>
+      {% for first, second, reasons in pairs %}
+        <tr>
+          {% for id, title in [first, second] %}
+          <td class="import-wrap"><a href="{{ url_for('document_detail', document_id=id) }}">{{ title }}</a><br><small>{{ id }}</small></td>
+          {% endfor %}
+          <td>{% for reason in reasons %}{{ reason_labels[reason] }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
+          <td><a href="{{ request.url_for('merge_compare').include_query_params(conserva=first[0], accorpa=second[0]) }}">Confronta</a></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if more %}<p class="import-help">Sono mostrate le prime 50 coppie. Per verificare un’altra coppia, inserisci gli ID dei documenti.</p>{% endif %}
+  {% else %}
+  <p class="import-help">Nessuna coppia suggerita. Puoi confrontare due documenti per ID.</p>
+  {% endif %}
+</section>
+<section class="panel import-card import-history">
+  <h2>Confronta per ID</h2>
+  <p>Usa gli ID riportati nel dettaglio dei documenti. Puoi invertire la scelta nella pagina di confronto.</p>
+  <form class="import-fields" action="{{ url_for('merge_compare') }}" method="get">
+    <div class="import-edit-grid">
+      <label>ID da conservare <input name="conserva" required maxlength="32"></label>
+      <label>ID da accorpare <input name="accorpa" required maxlength="32"></label>
+    </div>
+    <button class="button button-primary" type="submit">Confronta i documenti</button>
+  </form>
+</section>
+<section class="panel import-card import-history">
+  <h2>Storico degli accorpamenti</h2>
+  {% if history %}
+  <div class="import-table-wrap">
+    <table class="import-table">
+      <thead><tr><th scope="col">ID conservato</th><th scope="col">ID accorpato</th><th scope="col">Utente</th><th scope="col">Data</th><th scope="col">Rapporto</th></tr></thead>
+      <tbody>
+      {% for entry in history %}
+        <tr>
+          <td class="import-wrap">{{ entry.kept_id }}</td>
+          <td class="import-wrap">{{ entry.retired_id }}</td>
+          <td>{{ entry.reviewer }}</td>
+          <td>{{ entry.merged_at|import_time }}</td>
+          <td><a href="{{ url_for('merge_event', event_id=entry.id) }}">Apri il riepilogo</a></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<p class="import-help">Nessun accorpamento confermato.</p>{% endif %}
+</section>
+{% endblock %}

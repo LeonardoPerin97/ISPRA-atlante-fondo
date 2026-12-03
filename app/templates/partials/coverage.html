@@ -1,0 +1,91 @@
+  <p class="dashboard-context">Riepilogo dei risultati con i filtri attivi.</p>
+  <div class="metrics" role="group" aria-label="Riepilogo risultati">
+    <div class="metric-card metric-card-accent">
+      <span>Documenti trovati</span>
+      <strong>{{ stats.total }}</strong>
+    </div>
+    <div class="metric-card">
+      <span>Tipi di fondo</span>
+      <strong>{{ stats.fund_types | length }}</strong>
+    </div>
+    <div class="metric-card">
+      <span>Matrici</span>
+      <strong>{{ stats.matrices | length }}</strong>
+    </div>
+    <div class="metric-card">
+      <span>Regioni</span>
+      <strong>{{ stats.regions | length }}</strong>
+    </div>
+  </div>
+
+  <div class="dashboard-grid">
+
+    <div class="panel chart-panel">
+      <h3>Documenti per matrice</h3>
+      {% if stats.matrices %}
+        {% set max_matrix = stats.matrices | map(attribute='count') | max %}
+        <div class="bars">
+          {% for item in stats.matrices %}
+            <div class="bar-row">
+              <div class="bar-label"><span>{{ item.label }}</span><strong>{{ item.count }}</strong></div>
+              <div class="bar-track"><span class="bar-fill {{ item.label|matrix_color }}" style="width: {{ (item.count / max_matrix * 100) | round(0) }}%"></span></div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="empty-small">Nessun dato per i filtri selezionati.</p>
+      {% endif %}
+    </div>
+
+    <div class="panel chart-panel">
+      <h3>Documenti per tipo di fondo</h3>
+      {% if stats.fund_types %}
+        {% set max_fund = stats.fund_types | map(attribute='count') | max %}
+        <div class="bars">
+          {% for item in stats.fund_types %}
+            <div class="bar-row">
+              <div class="bar-label"><span>{{ item.label | capitalize }}</span><strong>{{ item.count }}</strong></div>
+              <div class="bar-track"><span class="bar-fill" style="width: {{ (item.count / max_fund * 100) | round(0) }}%"></span></div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="empty-small">Nessun dato per i filtri selezionati.</p>
+      {% endif %}
+    </div>
+
+    <div class="panel chart-panel">
+      <h3>Documenti per regione</h3>
+      {% if stats.regions %}
+        {% set max_region = stats.regions | map(attribute='count') | max %}
+        <div class="bars">
+          {% for item in stats.regions %}
+            <div class="bar-row">
+              <div class="bar-label"><span>{{ item.label }}</span><strong>{{ item.count }}</strong></div>
+              <div class="bar-track"><span class="bar-fill" style="width: {{ (item.count / max_region * 100) | round(0) }}%"></span></div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="empty-small">Nessun dato per i filtri selezionati.</p>
+      {% endif %}
+    </div>
+
+    <div class="panel chart-panel">
+      <h3>Documenti per anno</h3>
+      {% if stats.years %}
+        {% set max_year = stats.years | map(attribute='count') | max %}
+        <div class="year-bars">
+          {% for item in stats.years %}
+            <div class="year-column">
+              <strong>{{ item.count }}</strong>
+              <span class="year-fill" style="height: {{ (item.count / max_year * 100) | round(0) }}%"></span>
+              <small>{{ item.label }}</small>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="empty-small">Nessun anno disponibile.</p>
+      {% endif %}
+    </div>
+  </div>

@@ -1,0 +1,22 @@
+{% extends "import_base.html" %}
+{% block eyebrow %}<p class="eyebrow">Accesso personale</p>{% endblock %}
+{% block title %}{{ "Attiva account" if activate_mode else "Accedi" }} · Atlante del Fondo{% endblock %}
+{% block heading %}{{ "Attiva il tuo account" if activate_mode else "Accedi all’Atlante" }}{% endblock %}
+{% block import_content %}
+<section class="panel import-card account-entry">
+{% if notice %}<p role="status" class="import-alert">{{ notice }}</p>{% endif %}
+{% if error %}<p role="alert" class="import-alert error">{{ error }}</p>{% endif %}
+<form class="import-fields" method="post" action="{{ url_for('activate_submit' if activate_mode else 'login_submit') }}">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if activate_mode %}
+  <label>Codice di invito<input name="code" autocomplete="one-time-code" required maxlength="100"></label>
+  <label>Nuova password <small>(almeno 12 caratteri)</small><input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="256" required></label>
+  {% else %}
+  <label>Nome utente<input name="username" autocomplete="username" maxlength="100" required autofocus></label>
+  <label>Password<input name="password" type="password" autocomplete="current-password" maxlength="256" required></label>
+  {% endif %}
+  <div class="import-actions"><button class="button button-primary" type="submit">{{ "Attiva account" if activate_mode else "Accedi" }}</button>
+  <a href="{{ url_for('login' if activate_mode else 'activate_account') }}">{{ "Torna all’accesso" if activate_mode else "Ho un codice di invito" }}</a></div>
+</form>
+</section>
+{% endblock %}

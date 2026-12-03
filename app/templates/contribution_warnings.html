@@ -1,0 +1,27 @@
+{% extends "import_base.html" %}
+{% block title %}Avvisi · Atlante del Fondo{% endblock %}
+{% block heading %}Avvisi{% endblock %}
+{% from "import_review_fragments.html" import issue_list %}
+{% block import_content %}
+<section class="panel import-card">
+  <div class="panel-heading compact">
+    <h2 class="import-wrap">{{ record.filename }}</h2>
+    <a href="{{ back_url }}">Torna al contributo</a>
+  </div>
+  {% if warnings %}
+    <p>{{ total }} {{ "avviso registrato" if total == 1 else "avvisi registrati" }} nella verifica archiviata.</p>
+    {{ issue_list(warnings, location="warnings") }}
+  {% elif available %}
+    <p>Nessun avviso registrato nella verifica archiviata.</p>
+  {% else %}
+    <p>Il dettaglio degli avvisi non è disponibile nel rapporto archiviato.</p>
+  {% endif %}
+  {% if pages > 1 %}
+  <nav class="pagination" aria-label="Pagine degli avvisi">
+    {% if page > 1 %}<a href="{{ navigation.current.include_query_params(pagina=page - 1) }}">← Precedente</a>{% endif %}
+    <span>Pagina {{ page }} di {{ pages }}</span>
+    {% if page < pages %}<a href="{{ navigation.current.include_query_params(pagina=page + 1) }}">Successiva →</a>{% endif %}
+  </nav>
+  {% endif %}
+</section>
+{% endblock %}

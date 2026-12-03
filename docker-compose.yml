@@ -1,0 +1,15 @@
+services:
+  atlante-fondo:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      DATABASE_URL: sqlite:////app/data/catalogo.sqlite3
+      ATLANTE_REQUIRE_HTTPS: "${ATLANTE_REQUIRE_HTTPS:-0}"
+      FORWARDED_ALLOW_IPS: "${FORWARDED_ALLOW_IPS:-127.0.0.1,::1}"
+    volumes:
+      - atlante-catalogo:/app/data
+
+volumes:
+  atlante-catalogo:
+

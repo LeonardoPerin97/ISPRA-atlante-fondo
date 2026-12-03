@@ -1,0 +1,53 @@
+{% extends "import_base.html" %}
+{% from "import_review_fragments.html" import comparison %}
+{% block title %}Storico modifiche · Atlante del Fondo{% endblock %}
+{% block heading %}Storico modifiche{% endblock %}
+{% block import_content %}
+<p class="edit-context">
+  <a href="{{ url_for('document_detail', document_id=document_id).include_query_params(ritorno=ritorno) }}">← Torna al documento</a>
+  <span class="document-id">{{ document_id }}</span><span class="import-wrap">{{ title }}</span>
+</p>
+{% set history_url = url_for('document_edit_history', document_id=document_id).include_query_params(ritorno=ritorno, pagina=pagina, pagina_stato=pagina_stato) %}
+{% if visibility or pagina_stato > 1 %}
+<section class="panel import-card" id="storico-visibilita">
+  <h2>Ritiri e ripristini</h2>
+  <ol class="contribution-timeline">
+    {% for event in visibility %}
+    <li>
+      <strong>{{ "Ritirato dal catalogo" if event.withdrawn else "Ripristinato nel catalogo" }}</strong>
+      · {{ event.reviewer }} · <time>{{ event.created_at|import_time }}</time>
+      {% if event.reason %}<p class="import-wrap">{{ event.reason }}</p>{% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+  {% if pagina_stato > 1 or more_visibility %}
+  <nav class="pagination" aria-label="Paginazione dei ritiri e ripristini">
+    {% if pagina_stato > 1 %}<a href="{{ history_url.include_query_params(pagina_stato=pagina_stato-1) }}#storico-visibilita">← Precedente</a>{% endif %}
+    <span>Pagina {{ pagina_stato }}</span>
+    {% if more_visibility %}<a href="{{ history_url.include_query_params(pagina_stato=pagina_stato+1) }}#storico-visibilita">Successiva →</a>{% endif %}
+  </nav>
+  {% endif %}
+</section>
+{% endif %}
+<section class="panel import-card contribution-notes" id="storico-campi">
+  <h2>Modifiche dal browser</h2>
+  {% for batch, changes in entries %}
+  <details class="import-subdetail">
+    <summary>{{ batch.imported_at|import_time }} · {{ changes|length }} {{ "campo" if changes|length == 1 else "campi" }}</summary>
+    {% for field, change in changes.items() %}
+    <h3 class="edit-change-label">{{ field|import_field }}</h3>
+    {{ comparison(change.prima, change.dopo, "Prima", "Dopo") }}
+    {% endfor %}
+  </details>
+  {% else %}
+  <p class="import-help">Nessuna modifica registrata in questa pagina.</p>
+  {% endfor %}
+  {% if pagina > 1 or has_next %}
+  <nav class="pagination" aria-label="Paginazione dello storico">
+    {% if pagina > 1 %}<a href="{{ history_url.include_query_params(pagina=pagina-1) }}#storico-campi">← Precedente</a>{% endif %}
+    <span>Pagina {{ pagina }}</span>
+    {% if has_next %}<a href="{{ history_url.include_query_params(pagina=pagina+1) }}#storico-campi">Successiva →</a>{% endif %}
+  </nav>
+  {% endif %}
+</section>
+{% endblock %}

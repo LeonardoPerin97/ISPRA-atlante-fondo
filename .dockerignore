@@ -1,0 +1,8 @@
+.venv
+.git
+.env
+**/__pycache__
+data
+docs
+**/*.validation.json
+**/*.inspect.ndjson

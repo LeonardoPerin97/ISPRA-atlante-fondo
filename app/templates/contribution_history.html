@@ -1,0 +1,36 @@
+<section class="panel import-card contribution-notes" id="cronologia-contributo">
+  <h2>Cronologia del contributo</h2>
+  <div class="import-actions contribution-history-links">
+    <a href="{{ url_for('contribution_file', draft_id=record.id) }}">Scarica l’Excel originale</a>
+    {% if record.state == "published" %}
+    <a href="{{ navigation.detail('contribution_corrections', draft_id=record.id) }}">Vedi correzioni e doppioni</a>
+    {% endif %}
+    {% if record.state in ("published", "unchanged") and record.warnings %}
+    <a href="{{ navigation.detail('contribution_warnings', draft_id=record.id) }}">Vedi avvisi ({{ record.warnings }})</a>
+    {% endif %}
+  </div>
+  <ol class="contribution-timeline" start="{{ history_start }}">
+  {% for event, actor in events %}
+    <li><strong>{{ contribution_states["unchanged"] if event.action == "published" and record.state == "unchanged" else contribution_actions[event.action] }}</strong> · {{ actor }} · <time>{{ event.created_at|import_time }}</time>
+      {% if event.action in ('submitted','published') %} · <a href="{{ url_for('import_preview_report', draft_id=record.id).include_query_params(versione=event.id) }}">Rapporto JSON di questa versione</a>{% endif %}
+      {% if event.action == 'returned' %} · <a href="{{ navigation.detail('return_comparison', draft_id=record.id, event_id=event.id) }}">Vedi i dati alla restituzione</a>{% endif %}
+      {% if event.action == 'withdrawn' %} · <a href="{{ navigation.detail('withdrawal_comparison', draft_id=record.id, event_id=event.id) }}">Vedi i dati al ritiro</a>{% endif %}
+      {% if event.location %}<p class="import-wrap">{{ event.location }}</p>{% endif %}
+      {% if can_open_request and return_event and event.id >= return_event.id and event.action in ('returned', 'clarified') and (not feedback or event.id != feedback[0].id) %}
+        {% set line = mentioned_row(event.location, event.note) %}
+        {% if line %}<a href="{{ navigation.detail('import_preview', draft_id=record.id).include_query_params(vai_riga=line) }}#import-row-{{ line }}">Apri la riga {{ line }} della richiesta</a>{% endif %}
+      {% endif %}
+      {% if event.note %}<p class="import-wrap">{{ event.note }}</p>{% endif %}
+    </li>
+  {% endfor %}
+  </ol>
+  {% if history_pages > 1 %}
+  {% set history_url = request.url.remove_query_params(["vai_riga", "verifica"]) %}
+  {% if jump_line %}{% set history_url = history_url.include_query_params(pagina=page, riga=line) %}{% endif %}
+  <nav class="pagination" aria-label="Pagine della cronologia del contributo">
+    {% if history_page > 1 %}<a href="{{ history_url.include_query_params(pagina_cronologia=history_page-1).replace(fragment='cronologia-contributo') }}">← Precedente</a>{% endif %}
+    <span>Pagina {{ history_page }} di {{ history_pages }}</span>
+    {% if history_page < history_pages %}<a href="{{ history_url.include_query_params(pagina_cronologia=history_page+1).replace(fragment='cronologia-contributo') }}">Successiva →</a>{% endif %}
+  </nav>
+  {% endif %}
+</section>

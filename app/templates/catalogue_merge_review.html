@@ -1,0 +1,115 @@
+{% extends "import_base.html" %}
+{% block title %}Confronto dei documenti · Atlante del Fondo{% endblock %}
+{% block heading %}Doppioni nel catalogo{% endblock %}
+{% block import_content %}
+<p class="import-merge-heading"><a href="{{ url_for('merge_home') }}">Torna ai doppioni</a></p>
+{% if error %}<p class="import-alert error" role="alert">{{ error }}</p>{% endif %}
+{% set similarity = comparison.similarity %}
+<section class="panel import-card import-fields merge-similarity" aria-labelledby="similarity-heading">
+  <h2 id="similarity-heading">Corrispondenze tra i documenti</h2>
+  {% if similarity.reasons %}
+    <div class="import-alert">
+      <strong>Possibile doppione</strong>
+      <p class="merge-primary-evidence">{{ reason_labels[similarity.reasons[0]] }}</p>
+    </div>
+  {% else %}
+    <div class="import-inset">
+      <strong>Indizi insufficienti per un doppione</strong>
+      <p class="import-help">Per verificare se si tratta dello stesso documento, confronta le fonti originali.</p>
+    </div>
+  {% endif %}
+  <div class="import-stats merge-similarity-stats">
+    <div><strong>{{ similarity.compared }}</strong>Campi confrontati</div>
+    <div><strong>{{ similarity.equal | length }}</strong>Campi uguali</div>
+    <div><strong>{{ similarity.similar | length }}</strong>Campi simili</div>
+  </div>
+  <details class="import-subdetail merge-similarity-details">
+    <summary>Dettaglio dei campi e degli indizi</summary>
+    <p class="import-help">Il conteggio usa i campi compilati in entrambi i documenti e uniforma maiuscole, accenti e punteggiatura.</p>
+    <dl>
+      <dt>Campi uguali</dt><dd>{{ similarity.equal | map('import_field') | join(', ') or 'Nessuno' }}</dd>
+      <dt>Campi simili</dt><dd>{{ similarity.similar | map('import_field') | join(', ') or 'Nessuno' }}</dd>
+    </dl>
+    {% if similarity.reasons | length > 1 %}
+      <strong>Altri indizi</strong>
+      <ul>{% for reason in similarity.reasons[1:] %}<li>{{ reason_labels[reason] }}</li>{% endfor %}</ul>
+    {% endif %}
+  </details>
+</section>
+<div class="import-edit-grid">
+  {% for id in [comparison.kept, comparison.retired] %}
+  {% set document = comparison.original[id] %}
+  <section class="panel import-card import-wrap">
+    <p class="eyebrow">{% if loop.first %}ID da conservare{% else %}ID da accorpare{% endif %}</p>
+    <h2><a href="{{ url_for('document_detail', document_id=id) }}">{{ document.titolo }}</a></h2>
+    <p><code>{{ id }}</code></p>
+    <details class="import-subdetail">
+      <summary>Metadati originali</summary>
+      <dl class="import-merge-values">
+        {% for key, value in document.items() if value %}
+        <dt>{{ key|import_field }}</dt><dd>{{ value|import_value }}</dd>
+        {% endfor %}
+      </dl>
+    </details>
+  </section>
+  {% endfor %}
+</div>
+<p><a href="{{ request.url_for('merge_compare').include_query_params(conserva=comparison.retired, accorpa=comparison.kept) }}">Inverti l’ID da conservare</a></p>
+<form class="panel import-card import-fields" action="{{ url_for('merge_preview') }}" method="post">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="conserva" value="{{ comparison.kept }}">
+  <input type="hidden" name="accorpa" value="{{ comparison.retired }}">
+  <input type="hidden" name="confronto" value="{{ comparison.revision }}">
+  <div>
+    <h2>Valori diversi</h2>
+    {% if comparison.conflicts %}
+    <p>Scegli un valore per ogni differenza. Per la copertura territoriale scegli tutte le aree dichiarate da uno dei due documenti.</p>
+    {% else %}
+    <p>Non ci sono valori incompatibili da scegliere. Controlla il risultato in anteprima.</p>
+    {% endif %}
+  </div>
+  {% for key, values in comparison.conflicts.items() %}
+  {% set label = comparison.labels.get(key) or key|import_field %}
+  <section class="import-inset">
+    <h3 class="import-wrap">{{ label }}</h3>
+    <dl class="import-comparison">
+      <div><dt>{{ comparison.kept }}</dt><dd>{{ values.catalogo|import_value }}</dd></div>
+      <div><dt>{{ comparison.retired }}</dt><dd>{{ values.contributo|import_value }}</dd></div>
+    </dl>
+    <label>Scegli per {{ label }}
+      <select name="scelta_{{ loop.index0 }}" required>
+        <option value="" {% if not selected.get(key) %}selected{% endif %}>Scegli un documento</option>
+        <option value="catalogo" {% if selected.get(key) == "catalogo" %}selected{% endif %}>Usa {{ comparison.kept }}</option>
+        <option value="contributo" {% if selected.get(key) == "contributo" %}selected{% endif %}>Usa {{ comparison.retired }}</option>
+      </select>
+    </label>
+  </section>
+  {% endfor %}
+  <button type="submit" class="button button-secondary">{% if plan %}Aggiorna l’anteprima{% else %}Genera l’anteprima{% endif %}</button>
+</form>
+{% if plan %}
+<section class="panel import-card import-history" id="anteprima">
+  <h2>Risultato sul documento {{ plan.id_conservato }}</h2>
+  {% if plan.modifiche %}
+  {% for key, change in plan.modifiche.items() %}
+  <h3>{{ key|import_field }}</h3>
+  <dl class="import-comparison">
+    <div><dt>Prima</dt><dd>{{ change.prima|import_value }}</dd></div>
+    <div><dt>Dopo</dt><dd>{{ change.dopo|import_value }}</dd></div>
+  </dl>
+  {% endfor %}
+  {% else %}<p>I metadati del documento conservato coincidono con il risultato del confronto.</p>{% endif %}
+  <h3>Provenienza e ID precedenti</h3>
+  <p>Righe di origine mantenute: {{ plan.provenienze[plan.id_conservato]|length }}. Righe trasferite: {{ plan.provenienze[plan.id_accorpato]|length }}.</p>
+  <p><code>{{ plan.id_accorpato }}</code> porterà a <code>{{ plan.id_conservato }}</code>.
+    {% if plan.id_precedenti %}Anche gli ID accorpati in precedenza porteranno al documento conservato.{% endif %}
+  </p>
+  <form action="{{ url_for('merge_confirm') }}" method="post" class="import-fields">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="anteprima" value="{{ draft.id }}">
+    <label class="import-check"><input name="verificato" type="checkbox" value="si" required> Ho verificato il risultato e confermo che è lo stesso documento.</label>
+    <button class="button button-primary" type="submit">Conferma accorpamento</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

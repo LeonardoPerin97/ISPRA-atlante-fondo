@@ -1,0 +1,171 @@
+{% extends "base.html" %}
+
+{% block title %}{{ document.id }} · Atlante del Fondo{% endblock %}
+
+{% block content %}
+  <div class="breadcrumb detail-navigation">
+    {% if withdrawn %}
+    <a href="{{ url_for('document_edit_list').include_query_params(ritirati='1') }}">← Torna ai documenti ritirati</a>
+    {% else %}
+    <a href="{{ back_url }}">← Torna alla ricerca</a>
+    {% endif %}
+    <div class="detail-actions">
+      {% if request.state.user and request.state.user.role == "admin" %}
+      <a href="{{ url_for('document_edit_history', document_id=document.id).include_query_params(ritorno=ritorno) }}">Storico modifiche</a>
+      {% if withdrawn %}
+      <a class="button button-secondary" href="{{ url_for('document_visibility_review', document_id=document.id) }}">Ripristina nel catalogo</a>
+      {% else %}
+      <a class="button button-secondary" href="{{ url_for('document_edit', document_id=document.id).include_query_params(ritorno=ritorno) }}">Modifica documento</a>
+      {% endif %}
+      {% endif %}
+    </div>
+  </div>
+  {% if saved %}<p class="detail-save-notice" role="status">Modifiche salvate.</p>{% endif %}
+  {% if restored %}<p class="detail-save-notice" role="status">Documento ripristinato nel catalogo.</p>{% endif %}
+  {% if withdrawn %}
+  <div class="detail-save-notice detail-withdrawn"{% if just_withdrawn %} role="status"{% endif %}>
+    <strong>Documento ritirato dal catalogo</strong>
+    <p>{{ visibility_event.reviewer }} · <time>{{ visibility_event.created_at|import_time }}</time></p>
+    <p>{{ visibility_event.reason }}</p>
+  </div>
+  {% endif %}
+
+  <section class="detail-hero">
+    <div>
+      <span class="document-id large">{{ document.id }}</span>
+      <h1>{{ document.title }}</h1>
+      {% if document.subtitle %}<p class="detail-subtitle">{{ document.subtitle }}</p>{% endif %}
+    </div>
+  </section>
+
+  <div class="detail-grid">
+    <section class="panel detail-panel">
+      <p class="eyebrow">Metadati</p>
+      <h2>Informazioni bibliografiche</h2>
+      <dl class="metadata-list">
+        <div><dt>Anno di pubblicazione</dt><dd>{{ document.publication_year or 'Non indicato' }}</dd></div>
+        <div><dt>Autore / ente</dt><dd>{{ document.authors or 'Non indicato' }}</dd></div>
+        <div><dt>Tipo di fondo</dt><dd>{{ document.fund_type_label or 'Non indicato' }}</dd></div>
+        <div><dt>Tipologia del documento</dt><dd>{{ document.document_kind_label or 'Non indicato' }}</dd></div>
+      </dl>
+    </section>
+
+    <section class="panel detail-panel">
+      <p class="eyebrow">Localizzazione</p>
+      <h2>Aree interessate</h2>
+      {% if document.area_description %}<p class="area-description">{{ document.area_description }}</p>{% endif %}
+      {% for area_type, label in [('comune', 'Comuni'), ('provincia', 'Province'), ('regione', 'Regioni')] %}
+        {% set associations = document.area_associations | selectattr('area.area_type', 'equalto', area_type) | list %}
+        {% if associations %}
+          <div class="area-group">
+            <strong>{{ label }}</strong>
+            <p>{% for association in associations %}
+              {{ association.area.name }}{% if association.needs_review %} <small class="muted">Da verificare</small>{% endif %}{% if not loop.last %}, {% endif %}
+            {% endfor %}</p>
+          </div>
+        {% endif %}
+      {% endfor %}
+      {% if not document.area_associations and not document.area_description %}<p class="muted area-description">Nessuna area indicata.</p>{% endif %}
+      {% if document.sampling_period %}<p class="muted area-context">Campionamento · {{ document.sampling_period }}</p>{% endif %}
+      {% if location_map and location_map.areas %}
+        <figure class="detail-location-map" data-map-level="{{ location_map.level }}">
+          <svg class="detail-map" viewBox="{{ location_map.view_box }}" width="440" height="220"
+               role="img" aria-labelledby="document-map-title" fill-rule="evenodd">
+            <title id="document-map-title">Mappa delle aree interessate · {{ location_map.areas | map(attribute='name') | join(', ') }}</title>
+            <g aria-hidden="true">
+              {% for path in location_map.context %}<path class="detail-map-context" d="{{ path }}"/>{% endfor %}
+              {% for region in location_map.regions %}<path class="detail-map-region" data-region-code="{{ region.code }}" d="{{ region.path }}"/>{% endfor %}
+              {% for path in location_map.provinces %}<path class="detail-map-province" d="{{ path }}"/>{% endfor %}
+            </g>
+            {% for area in location_map.areas %}
+              <path class="detail-map-highlight{% if area.needs_review %} needs-review{% endif %}"
+                    data-area-code="{{ area.code }}" d="{{ area.path }}"><title>{{ area.name }}{% if area.needs_review %} · Da verificare{% endif %}</title></path>
+            {% endfor %}
+          </svg>
+          <figcaption class="detail-map-caption">
+            <span class="detail-map-key">Aree di riferimento del documento</span>
+            {% if location_map.regions %}
+              <span>{{ 'Regione' if location_map.regions|length == 1 else 'Regioni' }} · {{ location_map.regions|map(attribute='name')|join(', ') }}</span>
+            {% endif %}
+            <span>Confini semplificati <a href="https://www.istat.it/notizia/confini-delle-unita-amministrative-a-fini-statistici-al-1-gennaio-2018-2/">ISTAT</a> {{ location_map.years|join(', ') }} · <a href="https://creativecommons.org/licenses/by/4.0/deed.it">CC BY 4.0</a></span>
+          </figcaption>
+        </figure>
+      {% endif %}
+      {% if location_map and location_map.missing %}<p class="muted area-context">Confini da integrare per {{ location_map.missing|join(', ') }}.</p>{% endif %}
+    </section>
+
+    <section class="panel detail-panel detail-panel-wide">
+      <p class="eyebrow">Contenuto analitico</p>
+      <h2>Matrici e parametri</h2>
+      <div class="matrix-detail-list">
+        {% for association in document.matrix_associations %}
+          <div class="matrix-detail-item">
+            <h3 class="matrix-title {{ association.matrix.name|matrix_color }}">
+              {{ association.matrix.name }}
+            </h3>
+            {% if association.parameters %}
+              <div class="chip-list2">
+                {% for parameter_association in association.parameters %}
+                  <span class="chip2 chip-parameter2">{{ parameter_association.parameter.name or parameter_association.parameter.code }}</span>
+                {% endfor %}
+              </div>
+            {% else %}
+              <p class="muted">Nessun parametro specificato.</p>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </div>
+      {% if not document.matrix_associations %}
+        <p class="muted">Nessuna matrice indicata.</p>
+      {% endif %}
+    </section>
+
+    {% if document.summary %}
+      <section class="panel detail-panel detail-panel-wide"><h2>Sintesi</h2><p class="long-text">{{ document.summary }}</p></section>
+    {% endif %}
+    {% if document.notes %}
+      <section class="panel detail-panel detail-panel-wide">
+        <p class="eyebrow">Contesto</p>
+        <h2>Note</h2>
+        <p class="long-text">{{ document.notes }}</p>
+      </section>
+    {% endif %}
+
+    <section class="panel detail-panel detail-panel-wide source-panel">
+      <p class="eyebrow">Accesso</p>
+      <h2>Fonti catalogate</h2>
+      {% if document.links %}
+        <div class="link-list">
+          {% for link in document.links %}
+            {% if link.href %}
+              <a class="link-card" href="{{ link.href }}" target="_blank" rel="noopener">
+                <strong class="source-url">{{ link.href }}</strong>
+                <span class="arrow" aria-hidden="true">↗</span>
+              </a>
+            {% else %}
+              <div class="link-card archive-card">
+                <span><strong>{{ link.type_label }}</strong><small>{{ link.target }}</small></span>
+              </div>
+            {% endif %}
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="muted">Il collegamento alla fonte non è ancora disponibile.</p>
+      {% endif %}
+    </section>
+  </div>
+  {% if origins %}
+  <details class="detail-origins" id="provenienza">
+    <summary>Provenienza delle importazioni</summary>
+    <ul class="document-origins">
+      {% for origin in origins %}
+      <li>
+        <strong>{{ origin.filename }}</strong>
+        <span>Foglio {{ origin.sheet }} · riga {{ origin.line }} · {{ origin.imported_at|import_time }}</span>
+        <span>{% if origin.uploader %}Caricato da <strong>{{ origin.uploader }}</strong>{% else %}Account di caricamento non registrato{% endif %}</span>
+      </li>
+      {% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+{% endblock %}

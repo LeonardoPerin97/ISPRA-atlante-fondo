@@ -1,0 +1,8 @@
+{% extends "import_base.html" %}
+{% block heading %}Restituzione del contributo{% endblock %}
+{% block import_content %}
+<a href="{{ url_for('import_preview', draft_id=record.id) }}#cronologia-contributo">Torna al contributo</a>
+<p class="import-wrap">{{ record.filename }} · {{ author }} · {{ return_event.created_at|import_time }}</p>
+{% if comparison %}{% include "contribution_comparison.html" %}{% else %}
+<p>Per questa restituzione precedente è disponibile la motivazione in cronologia. Il confronto dei campi non è stato registrato.</p>{% endif %}
+{% endblock %}

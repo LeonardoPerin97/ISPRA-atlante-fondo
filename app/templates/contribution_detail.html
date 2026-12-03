@@ -1,0 +1,71 @@
+{% extends "import_base.html" %}
+{% block title %}{{ record.filename }} · Atlante del Fondo{% endblock %}
+{% set no_changes = totals and not (totals.inserted or totals.updated or totals.reconciled) %}
+{% block heading %}{{ "Verifica conclusa, nessuna modifica" if no_changes else contribution_states[record.state] }}{% endblock %}
+{% block import_content %}
+<section class="panel import-card">
+<h2 class="import-wrap">{{ record.filename }}</h2>
+{% from "notice.html" import message %}{{ message(notice, severity) }}
+{% if record.state == "rejected" and feedback %}
+<h3>Motivo del rifiuto</h3>
+{% include "contribution_feedback.html" %}
+{% endif %}
+<p>{{ record.row_count }} {{ "documento" if record.row_count == 1 else "documenti" }}{% if record.state not in ('published', 'unchanged') %} · {{ record.warnings }} avvisi all’ultima verifica{% endif %}</p>
+{% if totals %}
+<div class="import-stats import-totals" role="group" aria-label="Esito della pubblicazione">
+  <div><strong>{{ totals.inserted|default("—") }}</strong>Documenti aggiunti</div>
+  <div><strong>{{ totals.updated|default("—") }}</strong>Documenti aggiornati</div>
+  <div><strong>{{ totals.integrated_without_changes if totals.integrated_without_changes is not none else "—" }}</strong>Righe integrate senza modifiche</div>
+</div>
+{% if totals.skipped %}<p class="import-help">Righe senza operazioni sul catalogo · {{ totals.skipped }}</p>{% endif %}
+{% endif %}
+{% if record.state == 'pending' %}<p>Il file è in attesa dell’amministratore. Qui troverai la decisione ed eventuali richieste di correzione.</p>{% endif %}
+<div class="import-actions">
+{% if record.state in ('published','existing') and not no_changes %}<a class="button button-primary" href="{{ results_url }}">Vai ai documenti nell’elenco</a>{% endif %}
+{% if can_withdraw %}<a class="button button-secondary" href="{{ navigation.detail('contribution_withdraw_review', draft_id=record.id) }}">Ritira per correggere</a>{% endif %}
+{% if record.state == 'rejected' %}
+  {% if last_submission %}
+  <a href="{{ url_for('import_preview_report', draft_id=record.id).include_query_params(versione=last_submission.id) }}">Rapporto dell’ultimo invio (JSON) · <time>{{ last_submission.created_at|import_time }}</time></a>
+  {% endif %}
+{% elif record.state not in ('published','unchanged') %}
+<a href="{{ url_for('import_preview_report', draft_id=record.id) }}">Scarica il rapporto JSON</a>
+{% endif %}
+<a href="{{ navigation.back }}">Torna ai contributi</a>
+</div>
+{% if unchanged_ids %}
+<details id="schede-invariate" class="import-subdetail"{% if no_changes or id_page > 1 %} open{% endif %}><summary>Documenti verificati senza modifiche · {{ unchanged_total }}</summary>
+<ul class="unchanged-documents">{% for identity in unchanged_ids %}<li><a href="{{ url_for('document_detail', document_id=identity) }}">{{ identity }}</a></li>{% endfor %}</ul>
+{% if id_pages > 1 %}<nav class="pagination" aria-label="Pagine dei documenti invariati">
+{% if id_page > 1 %}<a href="{{ navigation.detail('import_preview', draft_id=record.id).include_query_params(pagina_schede=id_page-1) }}#schede-invariate">← Precedente</a>{% endif %}
+<span>Pagina {{ id_page }} di {{ id_pages }}</span>
+{% if id_page < id_pages %}<a href="{{ navigation.detail('import_preview', draft_id=record.id).include_query_params(pagina_schede=id_page+1) }}#schede-invariate">Successiva →</a>{% endif %}</nav>{% endif %}</details>
+{% endif %}
+</section>
+{% if archived_row %}
+<section class="panel import-card" id="import-row-{{ archived_row.line }}">
+  <h2>Riga {{ archived_row.line }} · Versione restituita</h2>
+  <dl>{% for key, val in archived_row.normalizzato.get("scheda", {}).items() if val %}
+    <dt>{{ key|import_field }}</dt><dd class="import-wrap">{{ val|import_document_value(key) }}</dd>{% endfor %}</dl>
+</section>
+{% endif %}
+{% if (record.state != "rejected" and feedback and feedback[0].note) or can_clarify %}
+<section class="panel import-card contribution-notes">
+  <h2>{{ "Richiesta di correzioni" if record.state == "returned" else "Nota alla pubblicazione" if record.state in ("published","unchanged") else "Nota per la revisione" }}</h2>
+  {% include "contribution_feedback.html" %}
+  {% if can_clarify %}
+  <form class="import-fields" method="post" action="{{ navigation.detail('contribution_clarify', draft_id=record.id) }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="revisione" value="{{ record.revision }}">
+    <label>Riga e campo (facoltativi)<input name="posizione" maxlength="160" placeholder="Es. Riga 8, Comuni"></label>
+    <label>Precisazione<textarea name="nota" rows="3" maxlength="2000" required></textarea></label>
+    <div><button class="button button-primary" type="submit">Aggiungi una precisazione</button></div>
+  </form>
+  {% endif %}
+</section>
+{% endif %}
+{% if comparison %}{% include "contribution_comparison.html" %}{% endif %}
+{% if return_comparison %}
+{% with comparison=return_comparison, comparison_event=return_event, author=return_author %}{% include "contribution_comparison.html" %}{% endwith %}
+{% endif %}
+{% include "contribution_history.html" %}
+{% endblock %}

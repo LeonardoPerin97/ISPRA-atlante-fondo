@@ -1,0 +1,125 @@
+{% macro multi_filter(name, label, choices, selected_values, search_placeholder) -%}
+  <div class="field multi-field{% if selected_values %} is-active{% endif %}" data-multiselect data-filter-name="{{ name }}"{% if name == 'municipality' %} data-remote-url="{{ url_for('filter_municipalities') }}"{% endif %}>
+    <span class="field-label" id="multi-label-{{ name }}">{{ label }}</span>
+    <button class="multi-select-trigger" type="button" data-multi-trigger
+            aria-expanded="false" aria-controls="multi-menu-{{ name }}"
+            aria-labelledby="multi-label-{{ name }} multi-summary-{{ name }}">
+      <span class="multi-select-summary" id="multi-summary-{{ name }}" data-multi-summary>Tutti</span>
+      <span class="multi-select-count" data-multi-count hidden></span>
+      <span class="multi-select-chevron" aria-hidden="true">⌄</span>
+    </button>
+    <div class="multi-select-menu" id="multi-menu-{{ name }}" data-multi-menu hidden>
+      <label class="multi-select-search-label" for="multi-search-{{ name }}">Cerca {{ label | lower }}</label>
+      <input class="multi-select-search-input" id="multi-search-{{ name }}" type="search"
+             data-multi-search placeholder="{{ search_placeholder }}" autocomplete="off"{% if name == 'municipality' %} maxlength="120"{% endif %}>
+      <div class="multi-select-options" data-multi-options role="group" aria-label="{{ label }}">
+        {% for choice in choices %}
+          <label class="multi-select-option" data-multi-option data-option-label="{{ choice.label | lower }}{% if name == 'parameter' %} {{ choice.value | lower }}{% endif %}"{% if choice.region_code %} data-region-code="{{ choice.region_code }}"{% endif %}{% if choice.parent_code %} data-parent-code="{{ choice.parent_code }}"{% endif %}>
+            <input type="checkbox" name="{{ name }}" value="{{ choice.value }}" data-multi-checkbox
+                   {% if choice.value in selected_values or choice.label in selected_values %}checked{% endif %}>
+            <span>{{ choice.label }}</span>
+          </label>
+        {% endfor %}
+        <p class="multi-select-empty" data-multi-empty{% if name == 'municipality' %} role="status" aria-live="polite"{% endif %} hidden>Nessun valore trovato.</p>
+      </div>
+      <div class="multi-select-footer">
+        <span class="multi-select-status" data-multi-selection-text>Nessuna selezione</span>
+        <div class="multi-select-footer-actions">
+          <button class="button button-secondary multi-select-select-all" type="button" data-multi-select-all>Seleziona tutto</button>
+          <button class="button multi-select-clear" type="button" data-multi-clear>Deseleziona</button>
+        </div>
+      </div>
+    </div>
+  </div>
+{%- endmacro %}
+
+<section class="panel search-panel" id="filtri-territoriali" tabindex="-1" aria-labelledby="search-title">
+    <h2 class="panel-heading" id="search-title">Filtri di ricerca</h2>
+    <form method="get" action="/#elenco-documenti" class="filter-form">
+      {% if custom_page_size %}<input type="hidden" name="page_size" value="{{ page_size }}">{% endif %}
+      {% if filters.import_sha256 %}
+        <input type="hidden" name="importazione" value="{{ filters.import_sha256 }}">
+      {% endif %}
+      <label class="field filter-keyword{% if filters.q %} is-active{% endif %}">
+        <span>Parola chiave</span>
+        <input type="search" name="q" value="{{ filters.q or '' }}"
+               placeholder="Titolo, autore, note o identificativo">
+      </label>
+
+      <section aria-labelledby="filter-content-title">
+        <h3 class="filter-subtitle" id="filter-content-title">Contenuto</h3>
+        <div class="filter-content-fields">
+          {{ multi_filter('fund_type', 'Tipo di fondo', filter_choices.fund_type, filters.fund_type, 'Cerca tipo di fondo') }}
+          {{ multi_filter('matrix', 'Matrice ambientale', filter_choices.matrix, filters.matrix, 'Cerca matrice') }}
+          {{ multi_filter('parameter', 'Parametro analitico', filter_choices.parameter, filters.parameter, 'Cerca parametro') }}
+        </div>
+      </section>
+
+      <div class="filter-lower">
+        <section class="filter-territory" aria-labelledby="filter-territory-title">
+          <h3 class="filter-subtitle" id="filter-territory-title">Territorio</h3>
+          <div class="filter-territory-fields">
+            {{ multi_filter('region', 'Regione', filter_choices.region, filters.region, 'Cerca regione') }}
+            {{ multi_filter('province', 'Provincia', filter_choices.province, filters.province, 'Cerca provincia') }}
+            {{ multi_filter('municipality', 'Comune', filter_choices.municipality, filters.municipality, 'Cerca comune') }}
+          </div>
+        </section>
+
+        <section class="filter-period" aria-labelledby="filter-period-title">
+          <h3 class="filter-subtitle" id="filter-period-title">Anno di pubblicazione</h3>
+          <div class="filter-period-fields">
+            {% for name, label in (('year_from', 'Da'), ('year_to', 'A')) %}
+            <div class="field{% if year_values[name] %} is-active{% endif %}">
+              <label class="field-label" for="{{ name }}">{{ label }}</label>
+              <input type="text" inputmode="numeric" name="{{ name }}" id="{{ name }}"
+                     aria-label="Anno {{ label | lower }}" value="{{ year_values[name] }}"{% if year_errors[name] %}
+                     aria-invalid="true" aria-describedby="{{ name }}-error"{% endif %}>
+              {% if year_errors[name] %}
+              <p id="{{ name }}-error" class="filter-year-error" role="alert">{{ year_errors[name] }}</p>
+              {% endif %}
+            </div>
+            {% endfor %}
+          </div>
+        </section>
+      </div>
+
+      <div class="filter-actions">
+        <label class="field">
+          <span>Ordina per</span>
+          <select name="sort">
+            <option value="year_desc" {% if filters.sort == 'year_desc' %}selected{% endif %}>Anno: più recente</option>
+            <option value="year_asc" {% if filters.sort == 'year_asc' %}selected{% endif %}>Anno: meno recente</option>
+            <option value="title_asc" {% if filters.sort == 'title_asc' %}selected{% endif %}>Titolo: A–Z</option>
+            <option value="title_desc" {% if filters.sort == 'title_desc' %}selected{% endif %}>Titolo: Z–A</option>
+            <option value="id_asc" {% if filters.sort == 'id_asc' %}selected{% endif %}>Identificativo</option>
+          </select>
+        </label>
+        <button class="button button-primary filter-submit" type="submit">Cerca documenti</button>
+      </div>
+      <p class="filter-notes" data-territory-status role="status"></p>
+    </form>
+    {% if active_filters %}
+      <section class="active-filters" aria-label="Filtri attivi">
+        <div class="active-filters-heading">
+          <div>
+            <span class="active-filters-title">Filtri attivi</span>
+            <span class="active-filters-count">{{ active_filters | length }}</span>
+          </div>
+          <a class="filter-reset" href="{{ reset_url }}" data-preserve-scroll>Azzera filtri</a>
+        </div>
+        <div class="active-filters-list">
+          {% for item in active_filters %}
+            <a class="filter-chip" href="{{ item.remove_url }}" data-preserve-scroll aria-label="Rimuovi {{ item.label }}">
+              <span>{{ item.label }}</span>
+              <span class="filter-chip-remove" aria-hidden="true">×</span>
+            </a>
+          {% endfor %}
+        </div>
+      </section>
+    {% endif %}
+  </section>
+
+  <script>
+    if (window.atlanteInitializeMenus) window.atlanteInitializeMenus();
+    else document.addEventListener("DOMContentLoaded", () => window.atlanteInitializeMenus(), { once: true });
+  </script>

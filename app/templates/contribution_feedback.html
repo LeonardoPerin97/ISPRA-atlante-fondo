@@ -1,0 +1,16 @@
+{% if feedback and feedback[0].note %}
+{% set event, author = feedback %}
+<div class="import-alert contribution-feedback">
+  <strong>{{ "Pratica chiusa" if event.action == "rejected" else "Nota alla pubblicazione" if event.action == "published" else "Nota per la revisione" if event.action == "submitted" else contribution_actions[event.action] }}</strong>
+  <p class="import-wrap">{{ author }} · <time>{{ event.created_at|import_time }}</time>{% if event.location %} · {{ event.location }}{% endif %}</p>
+  <p class="import-wrap">{{ event.note }}</p>
+  {% set target_line = mentioned_row(event.location, event.note) %}
+  {% if can_open_request and target_line and event.action in ('returned', 'clarified') %}
+  <a href="{{ navigation.detail('import_preview', draft_id=record.id).include_query_params(vai_riga=target_line) }}#import-row-{{ target_line }}">Apri la riga {{ target_line }}</a>
+  {% endif %}
+  {% if event.action == 'clarified' and return_event %}
+  <a href="{{ navigation.detail('return_comparison', draft_id=record.id, event_id=return_event.id) }}">Vedi la richiesta iniziale</a>
+  <a href="#cronologia-contributo">Vedi le altre note</a>
+  {% endif %}
+</div>
+{% endif %}

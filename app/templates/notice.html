@@ -1,0 +1,3 @@
+{% macro message(text, severity="status") -%}
+{% if text %}<p class="import-alert {{ severity }} import-wrap" role="{{ 'alert' if severity == 'error' else 'status' }}">{{ text }}</p>{% endif %}
+{%- endmacro %}

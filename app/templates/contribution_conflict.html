@@ -1,0 +1,33 @@
+{% extends "import_base.html" %}
+{% block heading %}La bozza è cambiata{% endblock %}
+{% block import_content %}
+<section class="panel import-card">
+  <h2 class="import-wrap">{{ record.filename }}</h2>
+  {% if conflicts %}
+  {% if decision_confirmation %}
+  <p class="import-alert" role="status"><strong>{{ decision_confirmation[0] }}.</strong>
+    Dopo aver salvato la scelta sulla motivazione, torna al riquadro della decisione per confermarla.</p>
+  {% endif %}
+  <p>Questi campi sono stati modificati in entrambe le schede del browser. Scegli il valore da salvare per ciascun campo. Le modifiche a campi diversi verranno riunite nella bozza.</p>
+  <form method="post" action="{{ navigation.detail('import_recheck', draft_id=record.id) }}">
+    {% for name, val in inputs %}<input type="hidden" name="{{ name }}" value="{{ val }}">{% endfor %}
+    <input type="hidden" name="confrontata" value="{{ record.revision }}">
+    {% for item in conflicts %}
+    <fieldset class="import-inset"><legend>{{ item.mine[0][0] }}</legend>
+      <div class="conflict-values">
+      {% for side, label in (('saved','Valore già salvato'), ('mine','Valore di questa scheda')) %}
+        <label class="import-wrap"><input type="radio" name="conflitto:{{ item.token }}" value="{{ side }}" required> <strong>{{ label }}</strong>
+        {% for field, val in item[side] %}<span>{% if item[side]|length > 1 %}{{ field }} · {% endif %}{{ val }}</span>{% endfor %}</label>
+      {% endfor %}
+      </div>
+    </fieldset>
+    {% endfor %}
+    <button class="button button-primary" type="submit">Salva le scelte in bozza</button>
+  </form>
+  {% else %}
+    <p>{{ notice }}</p>
+    {% for name, val in recovery %}<p class="import-wrap"><strong>{{ name }}</strong><br>{{ val }}</p>{% endfor %}
+  {% endif %}
+  <a href="{{ navigation.detail('import_preview', draft_id=record.id) }}">Apri la versione corrente</a>
+</section>
+{% endblock %}

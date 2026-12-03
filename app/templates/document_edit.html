@@ -1,0 +1,152 @@
+{% extends "import_base.html" %}
+{% from "import_review_fragments.html" import comparison, issue_list %}
+{% block title %}Modifica documento · Atlante del Fondo{% endblock %}
+{% block heading %}{{ "Anteprima della modifica" if draft else "Modifica documento" }}{% endblock %}
+{% block import_head %}
+{% if not draft %}<script defer src="{{ url_for('static', path='territory-editor.js') }}?v={{ request.app.version }}"></script>{% endif %}
+{% endblock %}
+{% macro field(name, type="text", hint="") %}
+<label>{{ name|import_field }}
+  {% if name in long_fields %}
+  <textarea name="{{ name }}" rows="3">{{ values.fields[name] }}</textarea>
+  {% else %}
+  <input name="{{ name }}" type="{{ type }}" value="{{ values.fields[name] }}"
+         {% if name == "titolo" %}required{% elif name == "anno" %}min="1000" max="2200"{% elif name == "periodo_campionamento" %}maxlength="120"{% endif %}>
+  {% endif %}
+  {% if hint %}<small>{{ hint }}</small>{% endif %}
+</label>
+{% endmacro %}
+{% macro territory_field(level) %}
+{% set name = "area_" ~ level %}
+<div class="edit-territory-field" data-geo-field="{{ level }}" data-geo-url="{{ url_for('edit_territory_suggestions', level=level) }}">
+  <label>{{ name|import_field }}
+    <input name="{{ name }}" value="{{ values.fields[name] }}" data-geo-value>
+  </label>
+  <details class="edit-territory-picker" data-geo-picker hidden>
+    <summary>Cerca nell’anagrafica</summary>
+    <label class="import-visually-hidden" for="geo-search-{{ level }}">Cerca {{ name|import_field|lower }}</label>
+    <input id="geo-search-{{ level }}" type="search" data-geo-query autocomplete="off" placeholder="Nome o codice" maxlength="120">
+    <p class="import-help" data-geo-status role="status"></p>
+    <ul data-geo-results></ul>
+  </details>
+</div>
+{% endmacro %}
+{% block import_content %}
+{% set detail = url_for('document_detail', document_id=document_id).include_query_params(ritorno=ritorno) %}
+{% set back = list_back or detail %}
+<p class="edit-context"><a href="{{ back }}">{{ "← Torna all’elenco" if list_back else "← Torna al documento" }}</a><span class="document-id">{{ document_id }}</span><span class="import-wrap">{{ title }}</span></p>
+{% from "notice.html" import message %}
+{{ message(notice, severity) }}
+{% if issues %}
+<section class="panel import-card edit-issues" aria-labelledby="edit-issues-title">
+  <h2 id="edit-issues-title">Controllo dei dati</h2>
+  {{ issue_list(issues, location="document", labels=issue_labels) }}
+</section>
+{% endif %}
+{% if draft %}
+<section class="panel import-card">
+  <h2>Modifiche da salvare</h2>
+  {% for field, change in draft.changes.items() %}
+  <h3 class="edit-change-label">{{ field|import_field }}</h3>
+  {{ comparison(change.prima, change.dopo, "Prima", "Dopo") }}
+  {% endfor %}
+  <form method="post" action="{{ url_for('document_edit_confirm', document_id=document_id, draft_id=draft.id) }}" class="import-actions edit-confirm">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="impronta" value="{{ draft.result.approval_hash }}">
+    {% if not notice %}<button type="submit" class="button button-primary">Conferma modifiche</button>{% endif %}
+    <a href="{{ url_for('document_edit', document_id=document_id).include_query_params(ritorno=ritorno, elenco=elenco, bozza=draft.id) }}">Rivedi i campi</a>
+  </form>
+</section>
+{% else %}
+<p class="edit-context"><a class="button button-secondary" href="{{ url_for('document_visibility_review', document_id=document_id) }}">Ritira dal catalogo</a></p>
+<form method="post" action="{{ url_for('document_edit_preview', document_id=document_id) }}" class="import-fields">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="ritorno" value="{{ ritorno }}">
+  <input type="hidden" name="elenco" value="{{ elenco }}">
+  <input type="hidden" name="revisione" value="{{ revision }}">
+  <section class="panel import-card import-fields">
+    <h2>Informazioni bibliografiche</h2>
+    {{ field("titolo") }}
+    {{ field("sottotitolo") }}
+    <div class="edit-grid">
+      {{ field("autore") }}
+      {{ field("anno", "number") }}
+      <label>Tipologia del documento
+        <select name="tipologia_documento">
+          <option value=""{% if not values.fields.tipologia_documento %} selected{% endif %}>Non indicato</option>
+          {% for kind in kinds %}
+          <option value="{{ kind.code }}"{% if values.fields.tipologia_documento == kind.code %} selected{% endif %}>{{ kind.label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <fieldset class="edit-funds">
+        <legend>Tipo di fondo</legend>
+        <div>
+          {% for fund in funds %}
+          <label class="import-check"><input type="checkbox" name="tipo_fondo" value="{{ fund }}"{% if fund in values.funds %} checked{% endif %}>{{ fund|capitalize }}</label>
+          {% endfor %}
+        </div>
+      </fieldset>
+    </div>
+    {{ field("sintesi") }}
+    {{ field("note") }}
+  </section>
+  <section class="panel import-card import-fields">
+    <div>
+      <h2>Aree interessate</h2>
+      <p class="import-help">Serve almeno una regione, indicata qui o ricavata da una provincia o da un comune riconosciuto. Scegli dall’anagrafica o separa più nomi con <code>|</code>.</p>
+    </div>
+    <div class="edit-grid">
+      {% for level in ("regione", "provincia", "comune") %}{{ territory_field(level) }}{% endfor %}
+    </div>
+    {{ field("area_descrizione") }}
+    {{ field("periodo_campionamento") }}
+  </section>
+  <section class="panel import-card import-fields">
+    <div>
+      <h2>Matrici e parametri</h2>
+      <p class="import-help">Seleziona le matrici trattate e separa i parametri con <code>|</code>. Per rimuovere una matrice, deselezionala.</p>
+    </div>
+    <div class="edit-grid">
+      {% for matrix in values.matrices %}
+      <fieldset class="edit-matrix">
+        <legend>{{ matrix.name }}</legend>
+        <label class="import-check"><input type="checkbox" name="matrice_{{ loop.index }}" value="1"{% if matrix.selected %} checked{% endif %}>Includi matrice</label>
+        <label>Parametri
+          <input name="parametri_matrice_{{ loop.index }}" value="{{ matrix.parameters }}" placeholder="Es. As | Pb">
+        </label>
+      </fieldset>
+      {% endfor %}
+    </div>
+  </section>
+  <section class="panel import-card import-fields">
+    <div>
+      <h2>Fonti</h2>
+      <p class="import-help">Per rimuovere una fonte, svuota il campo del link o del riferimento.</p>
+    </div>
+    {% for ref in values.references %}
+    <fieldset class="edit-source">
+      <legend>{{ "Nuova fonte" if loop.last else "Fonte " ~ loop.index }}</legend>
+      <label>Tipo di fonte
+        <select name="fonte_tipo">
+          {% for code, label in reference_types.items() %}
+          <option value="{{ code }}"{% if ref.link_type == code %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Link o riferimento
+        <input name="fonte_destinazione" value="{{ ref.target }}">
+      </label>
+      <label>Etichetta (facoltativa)
+        <input name="fonte_etichetta" value="{{ ref.label }}" maxlength="100">
+      </label>
+    </fieldset>
+    {% endfor %}
+  </section>
+  <div class="import-actions">
+    <button type="submit" class="button button-primary">Controlla modifiche</button>
+    <a href="{{ back }}">Annulla</a>
+  </div>
+</form>
+{% endif %}
+{% endblock %}

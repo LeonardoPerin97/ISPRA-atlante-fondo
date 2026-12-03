@@ -1,0 +1,91 @@
+{% set current_path = request.url.path %}
+{% set user = request.state.user %}
+{% set is_admin = user and user.role == "admin" %}
+{% set has_management = user and user.role in ("admin", "contributore") %}
+{% macro header_item(label, url, class_name="", subpages=true, related_path=none) -%}
+  <a class="header-link{% if class_name %} {{ class_name }}{% endif %}" href="{{ url }}"
+     {% if current_path == url.path %} aria-current="page"
+     {% elif (subpages and current_path.startswith(url.path ~ '/')) or
+             (related_path and (current_path == related_path or current_path.startswith(related_path ~ '/'))) %}
+     aria-current="location"{% endif %}>{{ label }}</a>
+{%- endmacro %}
+{% macro editorial_links() -%}
+  {{ header_item("Importa e verifica Excel", url_for("import_home")) }}
+  {% if is_admin %}
+  {{ header_item("Modifica documenti", url_for("document_edit_list"), related_path=url_for("merge_home").path) }}
+  {% endif %}
+  {{ header_item("Vocabolari", url_for("vocabulary_home")) }}
+{%- endmacro %}
+{% macro user_admin_link(class_name="") -%}
+  {{ header_item("Utenti e permessi", url_for("accounts_home"), class_name=class_name) }}
+{%- endmacro %}
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Atlante del Fondo{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', path='style.css') }}?v={{ request.app.version }}">
+    <script defer src="{{ url_for('static', path='multiselect.js') }}?v={{ request.app.version }}"></script>
+    <script defer src="{{ url_for('static', path='map.js') }}?v={{ request.app.version }}"></script>
+    <script defer src="{{ url_for('static', path='filter-navigation.js') }}?v={{ request.app.version }}"></script>
+    {% if request.state.user %}<script defer src="{{ url_for('static', path='account-session.js') }}?v={{ request.app.version }}"></script>{% endif %}
+    {% block extra_head %}{% endblock %}
+  </head>
+  <body{% if body_class %} class="{{ body_class }}"{% endif %}>
+    <header class="site-header">
+      <div class="container header-inner">
+        {{ header_item("Atlante del Fondo", url_for("dashboard"), class_name="brand", subpages=false) }}
+        {% if has_management %}
+        <nav class="header-links" aria-label="Servizi del catalogo">
+          {{ editorial_links() }}
+        </nav>
+        <details class="header-management">
+          <summary class="header-link">Gestione <span aria-hidden="true">▾</span></summary>
+          <nav class="header-management-menu" aria-label="Gestione del catalogo">
+            {{ editorial_links() }}
+            {% if is_admin %}{{ user_admin_link("management-users") }}{% endif %}
+          </nav>
+        </details>
+        {% endif %}
+        {% if request.state.user %}
+        <div class="account-session">
+          {% if is_admin %}{{ user_admin_link("session-users") }}{% endif %}
+          <div class="session-identity">
+            <strong title="{{ request.state.user.username }}">{{ request.state.user.username }}</strong>
+            <span>{{ {'admin':'Amministratore', 'contributore':'Contributore', 'lettore':'Lettore'}[request.state.user.role] }}</span>
+          </div>
+          <details class="session-exit" id="session-exit">
+            <summary class="button button-secondary session-action"><span class="exit-label">Esci</span><span class="cancel-label">Annulla</span></summary>
+            <form class="logout-prompt" method="post" action="{{ url_for('logout') }}">
+              <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
+              <h2 id="logout-heading">Vuoi uscire dall’account?</h2>
+              <p id="logout-description">Tornerai al catalogo pubblico.</p>
+              <div class="logout-actions">
+                <button class="button button-secondary" type="button" data-cancel-logout hidden>Annulla</button>
+                <button class="button button-primary" type="submit">Conferma uscita</button>
+              </div>
+            </form>
+          </details>
+        </div>
+        {% elif request.scope.route.name not in ('login', 'login_submit') %}
+        <a class="button button-primary session-action session-login" href="{{ url_for('login') }}">Accedi</a>
+        {% endif %}
+      </div>
+    </header>
+
+    <main class="container">
+      {% block content %}{% endblock %}
+    </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <div class="site-note">
+          <p>L’Atlante del Fondo è un catalogo informativo che raccoglie riferimenti bibliografici e descrizioni sintetiche di studi e documenti sui valori di fondo geochimico. Consente di ricercare e consultare i documenti e, ove disponibili, di accedere alle fonti originali.</p>
+          <p>I contenuti, i risultati e le valutazioni tecnico-scientifiche dei documenti catalogati sono attribuiti ai rispettivi autori o enti. L’inserimento di un documento nell’Atlante non implica, di per sé, una validazione o approvazione dei suoi contenuti da parte di ISPRA. Eventuali valutazioni o validazioni effettuate da ISPRA sono espressamente indicate.</p>
+          <p>ISPRA cura la gestione e l’aggiornamento del catalogo ed è responsabile della presentazione delle informazioni e delle elaborazioni prodotte nell’ambito dell’Atlante.</p>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

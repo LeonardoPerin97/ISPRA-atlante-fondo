@@ -1,0 +1,162 @@
+{% extends "import_base.html" %}
+{% block title %}Vocabolari · Atlante del Fondo{% endblock %}
+{% block heading %}Vocabolari{% endblock %}
+
+{% macro pagination() %}
+{% if pages > 1 %}
+  {% set url = url_for('vocabulary_home').include_query_params(sezione=section, q=query, livello=level) %}
+  <nav class="pagination" aria-label="Paginazione dei vocabolari">
+    {% if number > 1 %}<a href="{{ url.include_query_params(pagina=number - 1) }}">← Precedente</a>{% endif %}
+    <span>Pagina {{ number }} di {{ pages }}</span>
+    {% if number < pages %}<a href="{{ url.include_query_params(pagina=number + 1) }}">Successiva →</a>{% endif %}
+  </nav>
+{% endif %}
+{% endmacro %}
+
+{% macro entry_fields(mode) %}
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="azione" value="{{ mode }}">
+  <input type="hidden" name="q" value="{{ query }}">
+{% endmacro %}
+
+{% block import_content %}
+<div class="vocabulary-view">
+  <nav class="vocabulary-sections" aria-label="Sezioni dei vocabolari">
+    {% for key, label in sections.items() %}
+    <a class="button {{ 'button-primary' if section == key else 'button-secondary' }}"
+       href="{{ url_for('vocabulary_home').include_query_params(sezione=key) }}"{% if section == key %} aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+
+  {% from "notice.html" import message %}{{ message(notice) }}
+  {{ message(error, "error") }}
+
+  {% if section == "parametri" %}
+  {% if request.state.user and request.state.user.role == "admin" %}
+  <div class="vocabulary-grid">
+    <details class="panel import-card vocabulary-entry"{% if action == "parametro" %} open{% endif %}>
+      <summary>Aggiungi un parametro</summary>
+      <form method="post" action="{{ url_for('vocabulary_save') }}" class="import-fields">
+        {{ entry_fields("parametro") }}
+        <div class="vocabulary-parameter-fields">
+          <label for="vocabulary-new-code">Codice
+            <input id="vocabulary-new-code" name="codice" type="text" maxlength="80" placeholder="TOC"
+                   value="{{ values.codice if action == 'parametro' else '' }}" required>
+          </label>
+          <label for="vocabulary-new-label">Etichetta
+            <input id="vocabulary-new-label" name="etichetta" type="text" maxlength="200" placeholder="Carbonio organico totale"
+                   value="{{ values.etichetta if action == 'parametro' else '' }}" required>
+          </label>
+        </div>
+        <label for="vocabulary-new-alias">Sinonimo (facoltativo)
+          <input id="vocabulary-new-alias" name="sinonimo" type="text" maxlength="200"
+                 value="{{ values.sinonimo if action == 'parametro' else '' }}">
+        </label>
+        <div><button type="submit" class="button button-primary">Registra parametro</button></div>
+      </form>
+    </details>
+
+    <details class="panel import-card vocabulary-entry"{% if action == "sinonimo" %} open{% endif %}>
+      <summary>Aggiungi un sinonimo</summary>
+      <form method="post" action="{{ url_for('vocabulary_save') }}" class="import-fields">
+        {{ entry_fields("sinonimo") }}
+        <label for="vocabulary-alias-code">Parametro esistente
+          {% set selected = values.codice|upper if action == 'sinonimo' else query|upper %}
+          <select id="vocabulary-alias-code" name="codice" required>
+            <option value="">Scegli un parametro</option>
+            {% for option in options %}
+            <option value="{{ option.code }}"{% if option.code == selected %} selected{% endif %}>{{ option.code }} · {{ option.label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label for="vocabulary-alias">Sinonimo
+          <input id="vocabulary-alias" name="sinonimo" type="text" maxlength="200"
+                 value="{{ values.sinonimo if action == 'sinonimo' else '' }}" required>
+        </label>
+        <div><button type="submit" class="button button-primary">Registra sinonimo</button></div>
+      </form>
+    </details>
+  </div>
+
+  {% endif %}
+  <section class="panel import-card" aria-labelledby="vocabulary-parameters">
+    <h2 id="vocabulary-parameters">Parametri analitici</h2>
+    <form action="{{ url_for('vocabulary_home') }}" method="get" class="vocabulary-search">
+      <label for="vocabulary-query">Cerca un parametro
+        <input id="vocabulary-query" name="q" type="search" maxlength="200" value="{{ query }}" placeholder="Codice, etichetta o sinonimo">
+      </label>
+      <button class="button button-secondary" type="submit">Cerca</button>
+      {% if query %}<a class="reset-link" href="{{ url_for('vocabulary_home') }}">Azzera ricerca</a>{% endif %}
+    </form>
+    <p class="import-help">{{ total }} {{ 'parametro' if total == 1 else 'parametri' }}</p>
+    {% if rows %}
+    <div class="import-table-wrap">
+      <table class="import-table vocabulary-table">
+        <thead><tr><th scope="col">Codice</th><th scope="col">Etichetta</th><th scope="col">Sinonimi</th></tr></thead>
+        <tbody>
+        {% for row in rows %}
+          <tr><th scope="row"><code>{{ row.code }}</code></th><td>{{ row.label }}</td><td>{{ row.aliases|join(' · ') or '—' }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}<p class="import-help">Nessun parametro corrisponde alla ricerca.</p>{% endif %}
+  </section>
+
+  {% elif section == "classificazioni" %}
+  <div class="vocabulary-grid">
+    {% for title, items in classifications.items() %}
+    <section class="panel import-card">
+      <h2>{{ title }}</h2>
+      <table class="import-table vocabulary-table">
+        <thead><tr><th scope="col">Voce</th><th scope="col">{{ {'Tipi di fondo': 'Valore Excel', 'Matrici': 'Chiave di ricerca'}.get(title, 'Codice') }}</th></tr></thead>
+        <tbody>
+        {% for code, label in items %}
+          <tr><th scope="row">{{ label }}</th><td><code>{{ code }}</code></td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      {% if title == "Tipi di fondo" %}
+      <p class="import-help">In Excel puoi indicare entrambi con <code>{{ combined_funds }}</code>.</p>
+      {% endif %}
+    </section>
+    {% endfor %}
+  </div>
+
+  {% else %}
+  <section class="panel import-card" aria-labelledby="vocabulary-territories">
+    <h2 id="vocabulary-territories">Anagrafica territoriale</h2>
+    <form action="{{ url_for('vocabulary_home') }}" method="get" class="vocabulary-search">
+      <input type="hidden" name="sezione" value="territori">
+      <label for="vocabulary-level">Livello
+        <select id="vocabulary-level" name="livello">
+        {% for key, label in levels.items() %}
+          <option value="{{ key }}"{% if key == level %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+        </select>
+      </label>
+      <label for="vocabulary-area-query">Cerca un territorio
+        <input id="vocabulary-area-query" name="q" type="search" maxlength="200" value="{{ query }}" placeholder="Nome o codice">
+      </label>
+      <button class="button button-secondary" type="submit">Cerca</button>
+      {% if query %}<a class="reset-link" href="{{ url_for('vocabulary_home').include_query_params(sezione='territori', livello=level) }}">Azzera ricerca</a>{% endif %}
+    </form>
+    <p class="import-help">{{ total }} {{ 'territorio' if total == 1 else 'territori' }}</p>
+    {% if rows %}
+    <div class="import-table-wrap">
+      <table class="import-table vocabulary-table">
+        <thead><tr><th scope="col">Codice</th><th scope="col">Nome</th>{% if level != 'regione' %}<th scope="col">{{ 'Regione' if level == 'provincia' else 'Provincia' }}</th>{% endif %}</tr></thead>
+        <tbody>
+        {% for row in rows %}
+          <tr><th scope="row"><code>{{ row.code }}</code></th><td>{{ row.name }}{% if row.historical %} <small>· Storico</small>{% endif %}</td>
+              {% if level != 'regione' %}<td>{{ row.parent or '—' }}</td>{% endif %}</tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {{ pagination() }}
+    {% else %}<p class="import-help">Nessun territorio corrisponde alla ricerca.</p>{% endif %}
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

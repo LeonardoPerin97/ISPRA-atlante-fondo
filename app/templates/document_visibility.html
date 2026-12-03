@@ -1,0 +1,33 @@
+{% extends "import_base.html" %}
+{% block heading %}{{ "Ripristina nel catalogo" if withdrawn else "Ritira dal catalogo" }}{% endblock %}
+{% block title %}Visibilità del documento · Atlante del Fondo{% endblock %}
+{% block import_content %}
+<section class="panel import-card">
+  <p class="document-id">{{ document.id }}</p>
+  <h2 class="import-wrap">{{ document.title }}</h2>
+  {% set detail = url_for('document_detail', document_id=document.id) %}
+  {% if notice %}<p class="import-alert error" role="alert">{{ notice }}</p>{% endif %}
+  {% if stale %}
+  <a class="button button-secondary" href="{{ detail }}">Torna al documento</a>
+  {% else %}
+  <p class="import-help">
+    {% if withdrawn %}
+    Il documento tornerà visibile nella ricerca, nella mappa, negli export Excel e tramite il suo indirizzo originale.
+    {% else %}
+    Il documento sparirà dalla ricerca, dalla mappa e dagli export Excel. L’amministratore potrà consultarlo e ripristinarlo in <strong>Modifica documenti → Ritirati</strong>.
+    {% endif %}
+  </p>
+  <form class="import-fields" method="post" action="{{ url_for('document_visibility_save', document_id=document.id) }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="revisione" value="{{ revision }}">
+    <label>Motivazione{{ " (facoltativa)" if withdrawn else "" }}
+      <textarea name="motivo" rows="3" maxlength="2000"{% if not withdrawn %} required{% endif %}></textarea>
+    </label>
+    <div class="import-actions">
+      <a class="button button-secondary" href="{{ detail }}">Annulla</a>
+      <button class="button button-primary" type="submit">{{ "Conferma ripristino" if withdrawn else "Conferma ritiro" }}</button>
+    </div>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

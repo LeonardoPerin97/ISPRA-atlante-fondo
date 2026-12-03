@@ -1,0 +1,88 @@
+{% extends "import_base.html" %}
+{% block title %}Correzioni e doppioni · Atlante del Fondo{% endblock %}
+{% block heading %}Correzioni e doppioni dell’importazione{% endblock %}
+{% from "report_values.html" import value %}
+{% macro items(values, label) %}
+  {% if values|length > 8 %}
+    <details class="history-value"><summary>{{ label }} ({{ values|length }})</summary><div>{{ values|join(', ') }}</div></details>
+  {% elif values %}<p>{{ label }} · {{ values|join(', ') }}</p>{% endif %}
+{% endmacro %}
+{% block import_content %}
+{% set history_url = navigation.current.include_query_params(vista="correzioni") %}
+<section class="panel import-card audit-history">
+  <div class="panel-heading compact">
+    <h2 class="import-wrap">{{ filename }}</h2>
+    <a href="{{ back_url }}">{{ back_label }}</a>
+  </div>
+  <p>Righe integrate in documenti già in catalogo · <strong>{{ integrated_count }}</strong></p>
+  {% if show_merge_history %}
+  <nav class="history-sections" aria-label="Sezioni dello storico del file">
+    <a href="{{ history_url.include_query_params(sezione='importazione') }}"{% if section == "importazione" %} aria-current="page"{% endif %}>Righe con correzioni o doppioni ({{ row_count }})</a>
+    <a href="{{ history_url.include_query_params(sezione='accorpamenti') }}"{% if section == "accorpamenti" %} aria-current="page"{% endif %}>Accorpamenti successivi ({{ merge_count }})</a>
+  </nav>
+  {% endif %}
+  {% if section == "accorpamenti" %}
+    {% for event in merges %}
+    <article class="audit-merge">
+      <strong>{{ event.retired_id }} accorpato in {{ event.kept_id }}</strong>
+      <span>{{ event.merged_at|import_time }}{% if event.reviewer %} · {{ event.reviewer }}{% endif %}</span>
+      <a href="{{ url_for('merge_event', event_id=event.id) }}">Dettagli dell’accorpamento {{ event.id }}</a>
+    </article>
+    {% else %}
+    <p>Nessun accorpamento successivo registrato per questo file.</p>
+    {% endfor %}
+  {% else %}
+    {% set methods = {"confermata": "Proposta accettata", "manuale": "Modifica del campo", "automatica": "Correzione automatica"} %}
+    {% for row in rows %}
+      <details class="import-subdetail audit-row">
+        <summary>{% if row.foglio %}{{ row.foglio }} · {% endif %}Riga {{ row.riga }} · {{ row.id_importato }}{% if row.decisione.azione == "riusa_scheda" %} · Integrata nel documento esistente{% elif row.decisione.azione == "mantieni_separato" %} · Mantenuta distinta{% endif %}{% if row.gruppi %} · Doppioni nel file{% endif %}</summary>
+        {% if row.decisione %}
+        <div class="audit-decision">
+          {% if row.decisione.azione == "riusa_scheda" %}
+          <strong>Riga integrata nel documento {{ row.decisione.id_catalogo }}</strong>
+          {% elif row.decisione.azione == "mantieni_separato" %}
+          <strong>Documento mantenuto distinto · {{ row.id_importato }}</strong>
+          {% endif %}
+          {{ items(row.decisione.candidati|default([]), "Documenti confrontati") }}
+          {% if row.decisione.motivo %}<p>{{ value(row.decisione.motivo) }}</p>{% endif %}
+        </div>
+        {% endif %}
+        {% for group in row.gruppi %}
+        <div class="audit-decision">
+          <strong>{% if group.conserva == "tutte" %}Tutte le righe del gruppo sono state mantenute{% else %}Solo la riga {{ group.conserva }} è stata conservata{% endif %}</strong>
+          {{ items(group.righe, "Righe del gruppo") }}
+        </div>
+        {% endfor %}
+        {% if row.id_catalogo != row.id_importato %}
+        <p>Documento attuale · <a href="{{ url_for('document_detail', document_id=row.id_catalogo) }}">{{ row.id_catalogo }}</a></p>
+        {% endif %}
+        {% if row.correzioni %}
+        <table class="import-table audit-fields" role="table">
+          <thead role="rowgroup"><tr role="row"><th scope="col">Campo</th><th scope="col">Come è stato corretto</th><th scope="col">Valore nel file</th><th scope="col">Valore corretto</th></tr></thead>
+          <tbody role="rowgroup">
+          {% for correction in row.correzioni %}
+            {% for change in correction.modifiche %}
+            <tr role="row"><th role="rowheader" scope="row">{{ change.campo|import_field }}</th>
+              <td role="cell" data-label="Come è stato corretto">{{ methods.get(correction.stato, "Origine non registrata") }}</td>
+              <td role="cell" data-label="Valore nel file">{{ value(change|correction_original(row.originale)|import_value) }}</td>
+              <td role="cell" data-label="Valore corretto">{{ value(change.dopo|import_value if change.dopo != "[SVUOTA]" else "—") }}</td>
+            </tr>
+            {% endfor %}
+          {% endfor %}
+          </tbody>
+        </table>
+        {% endif %}
+      </details>
+    {% else %}
+      <p>Nessuna correzione o decisione sui doppioni registrata durante l’importazione.</p>
+    {% endfor %}
+  {% endif %}
+  {% if pages > 1 %}
+    <nav class="pagination" aria-label="Pagine dello storico">
+      {% if pagina > 1 %}<a href="{{ history_url.include_query_params(sezione=section, pagina=pagina - 1) }}">← Precedente</a>{% endif %}
+      <span>{{ first }}–{{ last }} di {{ total }} · Pagina {{ pagina }} di {{ pages }}</span>
+      {% if pagina < pages %}<a href="{{ history_url.include_query_params(sezione=section, pagina=pagina + 1) }}">Successiva →</a>{% endif %}
+    </nav>
+  {% endif %}
+</section>
+{% endblock %}

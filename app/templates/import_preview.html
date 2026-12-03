@@ -1,0 +1,161 @@
+{% extends "import_base.html" %}
+{% set step = 2 %}
+{% from "import_review_fragments.html" import editor_field, file_duplicates, issue_list, review_rows with context %}
+{% set admin = request.state.user.role == "admin" %}
+{% block import_head %}
+<script defer src="{{ url_for('static', path='import-list-review.js') }}?v={{ request.app.version }}"></script>
+<script defer src="{{ url_for('static', path='import-parent-review.js') }}?v={{ request.app.version }}"></script>
+<script defer src="{{ url_for('static', path='import-edit-fields.js') }}?v={{ request.app.version }}"></script>
+<script defer src="{{ url_for('static', path='import-review.js') }}?v={{ request.app.version }}"></script>
+{% endblock %}
+{% block import_content %}
+{% set preview_url = navigation.detail("import_preview", draft_id=draft.id) %}
+{% set total = view.rows|length %}
+{% set delegated = view.stages.get(editorial_review_stage, 0) %}
+<section class="panel import-card preview-summary">
+  <div class="panel-heading compact">
+    <div><h2>Anteprima dell’importazione</h2>
+      <p class="preview-filename import-wrap">{{ draft.filename }}</p>
+      <p class="preview-meta">{{ contribution_states[record.state] }} · Caricato da {{ uploader }}{% if draft.result.update_existing %} · Aggiornamento di documenti{% endif %}</p>
+    </div>
+    <a href="{{ navigation.back }}">Torna ai contributi</a>
+  </div>
+  {% include "contribution_feedback.html" %}
+  {% from "notice.html" import message %}{{ message(notice, severity) }}
+  {% if withdrawal_event %}<p><a href="{{ navigation.detail('withdrawal_comparison', draft_id=record.id, event_id=withdrawal_event.id) }}">Confronta l’ultimo invio con la bozza riaperta</a></p>{% endif %}
+  {% if view.file_blocking %}<p class="import-alert error import-wrap" role="alert">
+    <strong>{{ view.file_block_message }}</strong> <a href="#controlli-file">Vedi i dettagli</a>
+  </p>{% endif %}
+  {% if total %}
+  <div class="preview-overview">
+    <ul class="preview-counts" aria-label="Esito per riga">
+      <li><strong>{{ total }}</strong> {{ "documento" if total == 1 else "documenti" }}</li>
+      <li class="{{ 'needs-review' if to_review }}"><strong>{{ to_review|length }}</strong> da rivedere</li>
+      {% if not view.file_blocking %}
+      <li class="{{ 'is-ready' if view.ready }}"><strong>{{ view.ready }}</strong> {{ "pronto" if view.ready == 1 else "pronti" }}</li>
+      {% if delegated %}<li><strong>{{ delegated }}</strong> per l’amministratore</li>{% endif %}
+      {% for code,label in (("excluded","esclusi"), ("unchanged","invariati")) %}
+        {% set count = view.rows|selectattr("status_code","equalto",code)|list|length %}
+        {% if count %}<li><strong>{{ count }}</strong> {{ label if count != 1 else ("escluso" if code == "excluded" else "invariato") }}</li>{% endif %}
+      {% endfor %}
+      {% set waiting = view.rows|selectattr("status_code","equalto","review")|rejectattr("attention")|rejectattr("stage","equalto", editorial_review_stage)|list|length %}
+      {% if waiting %}<li><strong>{{ waiting }}</strong> in attesa</li>{% endif %}
+      {% endif %}
+    </ul>
+  </div>
+  {% endif %}
+</section>
+{% if view.file_issues %}
+<section class="panel import-card import-file-issues" id="controlli-file">
+  <h2>Controlli del file</h2>
+  {{ issue_list(view.file_issues) }}
+</section>
+{% endif %}
+{% set recheck = view.rows or draft.failed %}
+<form action="{{ navigation.detail('import_recheck' if recheck else 'import_confirm', draft_id=draft.id) }}" method="post"
+      data-import-review="{{ draft.id }}" {% if jump_line %}data-jump-line="{{ jump_line }}"{% endif %} data-editor-vocabulary="{{ url_for('import_editor_vocabulary', draft_id=draft.id) }}"
+      data-vocabulary-home="{{ url_for('vocabulary_home') }}"
+      {% if draft.result.update_existing %}data-update-existing{% endif %}>
+  <button type="submit" hidden{% if not recheck and not can_confirm %} disabled{% endif %}>Verifica il modulo</button>
+  <noscript><input type="hidden" name="campi_testuali" value="1"></noscript>
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="revisione" value="{{ draft.revision }}">
+  <input type="hidden" name="impronta" value="{{ draft.result.approval_hash }}">
+  <input type="hidden" name="riga_aperta" value="{{ line }}">
+  <input type="hidden" name="pagina" value="{{ page }}">
+  <input type="hidden" name="segnalate" value="{{ 1 if attention else 0 }}">
+  <template data-import-editor-field>{{ editor_field({"key": "", "label": "", "value": ""}) }}</template>
+  {% if total %}
+  <section id="righe-excel" class="panel import-card preview-documents">
+    <div class="preview-list-heading">
+      <h2>Documenti nel file</h2>
+      <div class="preview-jump">
+        <label for="preview-line">Vai alla riga Excel</label>
+        <input type="number" inputmode="numeric" form="preview-jump" id="preview-line" name="vai_riga" min="1" required value="{{ jump_line or '' }}">
+        <button class="button button-secondary" form="preview-jump">Apri riga</button>
+      </div>
+    </div>
+    <nav class="preview-views" aria-label="Righe da mostrare"{% if not paged %} data-local-filters{% endif %}>
+      {% for value,label in ((0,"Tutte le righe"),(1,"Da rivedere")) %}
+      <a href="{{ preview_url.include_query_params(segnalate=value) }}#righe-excel" data-view="{{ value }}"{% if value == attention|int %} aria-current="true"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </nav>
+    {% if paged and pages > 1 %}
+    <nav class="pagination" aria-label="Pagine delle righe Excel">
+      {% if page > 1 %}<a href="{{ preview_url.include_query_params(pagina=page-1, segnalate=attention|int) }}#righe-excel">← Precedente</a>{% endif %}
+      <span>Pagina {{ page }} di {{ pages }}</span>
+      {% if page < pages %}<a href="{{ preview_url.include_query_params(pagina=page+1, segnalate=attention|int) }}#righe-excel">Successiva →</a>{% endif %}
+    </nav>
+    {% endif %}
+    <p class="import-help import-return-note" data-review-return-note{% if not (attention and line in visible_lines and line not in pending_lines) %} hidden{% endif %}>La riga appena verificata resta visibile.</p>
+    <p class="import-help" data-review-empty role="status"{% if shown_lines %} hidden{% endif %}>Nessuna riga da rivedere.</p>
+    {{ review_rows(visible, draft.decisions, reason_labels, draft.result.update_existing, navigation.detail('import_recheck', draft_id=draft.id)) }}
+  </section>
+  {{ file_duplicates(visible_groups) }}
+  {% endif %}
+  {% if show_submission_note %}
+  <details class="preview-note"{% if record.draft_note %} open{% endif %}>
+    <summary>Nota per {{ "il contributore" if admin else "l’amministratore" }} <span>(facoltativa)</span></summary>
+    <div class="submission-note"><label for="review-note">Testo della nota</label>
+      <textarea id="review-note" name="nota" rows="2" maxlength="2000">{{ record.draft_note }}</textarea>
+    </div>
+  </details>
+  {% endif %}
+  <div class="panel import-review-actions preview-actions" data-import-toolbar>
+    <div class="import-confirm-status" id="import-confirm-status" data-import-status data-state="{{ 'ready' if can_confirm else 'waiting' }}" role="status">
+      <strong data-import-status-title>{{ ("Puoi approvare la pubblicazione" if admin else "Puoi inviare il contributo") if can_confirm else "Verifica da completare" }}</strong>
+      <span id="import-review-help" data-import-help>
+        {% if draft.failed %}Premi Salva e verifica per ripetere il controllo.
+        {% elif view.file_blocking %}Consulta i <a href="#controlli-file">controlli del file</a>.
+        {% elif not total %}Controlla il foglio Documenti del file Excel.
+        {% elif can_confirm and editorial_errors %}L’amministratore controllerà le segnalazioni prima di pubblicare.
+        {% elif not can_confirm %}Apri le righe da rivedere e salva le tue scelte.{% endif %}
+      </span>
+    </div>
+    <div class="import-actions">
+      {% if recheck %}<button type="submit" class="button {{ 'button-primary' if draft.failed else 'button-secondary' }}" data-import-recheck>Salva e verifica</button>{% endif %}
+      <button type="submit" class="button button-primary" formaction="{{ navigation.detail('import_confirm', draft_id=draft.id) }}"
+              aria-describedby="import-confirm-status" data-import-confirm {% if not can_confirm %}disabled{% endif %}>{{ "Approva e pubblica nel catalogo" if admin else "Invia per approvazione" }}</button>
+    </div>
+  </div>
+</form>
+{% if total %}
+<form id="preview-jump" action="{{ preview_url }}" method="get">
+  {% for key, val in navigation.params.items() %}<input type="hidden" name="{{ key }}" value="{{ val }}">{% endfor %}
+</form>
+{% endif %}
+{% if admin and record.state == "pending" %}
+<section class="panel import-card" id="decisione-contributo"><h2>Decisione sul contributo</h2>
+{% if decision_confirmation %}
+<div class="import-alert" role="status">
+  <strong>{{ decision_confirmation[0] }}</strong>
+  <p>La pratica è ancora in attesa. {{ decision_confirmation[1] }}</p>
+</div>
+{% endif %}
+<p class="import-help">Richiedi correzioni per permettere al contributore di modificare e reinviare la stessa pratica.</p>
+<form action="{{ navigation.detail('contribution_review', draft_id=record.id) }}" method="post" class="import-fields" data-editorial-decision>
+<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="revisione" value="{{ record.revision }}">
+<label>Riga e campo (facoltativi)<input value="{{ editorial_draft.get('location', '') }}" name="posizione" maxlength="160" placeholder="Es. Riga 8, Comuni"></label>
+<label>Motivo della decisione<textarea name="nota" rows="2" maxlength="2000" required>{{ editorial_draft.get("reason", "") }}</textarea></label>
+<p class="import-help">La bozza della decisione è personale. Il contributore riceverà il testo quando richiederai correzioni o confermerai il rifiuto.</p>
+<div class="import-actions"><button class="button button-secondary" name="decisione" value="decision_draft" formnovalidate>Salva bozza della decisione</button>
+<button class="button button-primary" name="decisione" value="returned">Richiedi correzioni</button>
+</div><details class="import-subdetail"{% if pending_decision == "rejected" %} open{% endif %}><summary>Respingi e chiudi la pratica</summary>
+<p>Il contributore potrà consultare la motivazione. Per proporre di nuovo il file dovrà aprire una nuova pratica.</p>
+<button class="button button-danger" name="decisione" value="rejected">Conferma rifiuto definitivo</button></details></form></section>
+{% endif %}
+{% if return_comparison %}
+{% with comparison=return_comparison, comparison_event=return_event, author=return_author %}{% include "contribution_comparison.html" %}{% endwith %}
+{% endif %}
+<dialog class="review-exit" data-review-exit aria-labelledby="exit-review-heading">
+  <h2 id="exit-review-heading">Modifiche non salvate</h2>
+  <p>Vuoi salvare le modifiche alla bozza prima di proseguire?</p>
+  <p data-save-error class="import-alert error" role="alert" hidden></p>
+  <div class="import-actions">
+    <button type="button" class="button button-primary" data-save-continue>Salva e prosegui</button>
+    <button type="button" class="button button-secondary" data-discard>Scarta e prosegui</button>
+    <button type="button" class="button button-secondary" data-stay>Resta qui</button>
+  </div>
+</dialog>
+{% include "contribution_history.html" %}
+{% endblock %}

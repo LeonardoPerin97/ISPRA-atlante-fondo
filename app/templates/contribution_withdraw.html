@@ -1,0 +1,15 @@
+{% extends "import_base.html" %}
+{% block title %}Ritira il contributo · Atlante del Fondo{% endblock %}
+{% block heading %}Vuoi ritirare il contributo?{% endblock %}
+{% block import_content %}
+<section class="panel import-card">
+  <h2 class="import-wrap">{{ record.filename }}</h2>
+  <p>Il contributo uscirà dalla coda di approvazione e tornerà in bozza. Potrai correggerlo e inviarlo di nuovo. Le scelte salvate e il rapporto dell’ultimo invio resteranno nella stessa pratica. Potrai confrontare l’invio con la bozza riaperta.</p>
+  <form class="import-actions" method="post" action="{{ navigation.detail('contribution_withdraw', draft_id=record.id) }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="revisione" value="{{ record.revision }}">
+    <a class="button button-secondary" href="{{ navigation.detail('import_preview', draft_id=record.id) }}">Annulla</a>
+    <button type="submit" class="button button-primary">Conferma ritiro</button>
+  </form>
+</section>
+{% endblock %}

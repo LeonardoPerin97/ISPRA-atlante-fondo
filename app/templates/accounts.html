@@ -1,0 +1,82 @@
+{% extends "import_base.html" %}
+{% block heading %}Utenti e permessi{% endblock %}
+{% block title %}Utenti e permessi · Atlante del Fondo{% endblock %}
+{% block import_content %}
+{% if error %}<p class="import-alert error" role="alert">{{ error }}</p>{% endif %}
+{% if saved %}<p class="import-alert" role="status">Permessi aggiornati.</p>{% endif %}
+{% if unchanged %}<p class="import-alert" role="status">I permessi corrispondono già ai valori selezionati.</p>{% endif %}
+
+<section class="panel import-card">
+  <h2>Invita una persona</h2>
+  {% if code %}<div class="import-alert" role="status">
+    <strong>Invito per {{ invited }}</strong>
+    <p>Comunica alla persona il nome utente, <a href="{{ url_for('activate_account') }}">la pagina di attivazione</a> e questo codice monouso. È valido 48 ore.</p>
+    <code class="import-wrap" data-invite-code>{{ code }}</code>
+  </div>{% endif %}
+  <form class="account-invite import-fields" method="post" action="{{ url_for('account_invite') }}">
+    <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
+    <label>Nome utente<input name="username" required minlength="2" maxlength="100" autocomplete="off"></label>
+    <label>Ruolo<select name="role">
+      {% for value, label in roles.items() %}<option value="{{ value }}"{% if value == "contributore" %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select></label>
+    <button class="button button-primary" type="submit">Verifica invito</button>
+  </form>
+  <p class="import-help account-help">Per rinnovare un invito, usa lo stesso nome utente. Il nuovo codice sostituisce il precedente.</p>
+</section>
+
+<section class="panel import-card account-list">
+  <h2 id="catalogue-users">Utenti del catalogo</h2>
+  <div class="account-table-wrap">
+    <table class="account-table import-table" role="table" aria-labelledby="catalogue-users">
+      <thead><tr><th scope="col">Nome utente</th><th scope="col">Stato</th><th scope="col">Ruolo</th><th scope="col">Accesso</th><th scope="col">Azioni</th></tr></thead>
+      <tbody>
+        {% for row, status, tone in rows %}
+        {% set own_account = row.id == request.state.user.id %}
+        {% set form_id = 'account-' ~ row.id %}
+        <tr>
+          <th scope="row" class="account-name">
+            {{ row.username }}{% if own_account %}<small>Il tuo account</small>{% endif %}
+          </th>
+          <td class="account-state"><span class="import-badge account-badge {{ tone }}">{{ status }}</span></td>
+          <td>
+            {% if own_account %}
+            <span class="account-mobile-label">Ruolo</span>{{ roles[row.role] }}
+            {% else %}
+            <label for="{{ form_id }}-role" class="account-mobile-label">Ruolo</label>
+            <select id="{{ form_id }}-role" name="role" form="{{ form_id }}" aria-label="Ruolo di {{ row.username }}">
+              {% for value, label in roles.items() %}<option value="{{ value }}"{% if value == row.role %} selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+            {% endif %}
+          </td>
+          <td>
+            {% if own_account %}
+            <span class="account-mobile-label">Accesso</span>Abilitato
+            {% elif not row.active and not row.password_hash %}
+            <span class="account-mobile-label">Accesso</span>
+            <input type="hidden" name="active" form="{{ form_id }}" value="0">
+            <span>Serve un nuovo invito</span>
+            {% else %}
+            <label for="{{ form_id }}-active" class="account-mobile-label">Accesso</label>
+            <select id="{{ form_id }}-active" name="active" form="{{ form_id }}" aria-label="Accesso di {{ row.username }}">
+              <option value="1"{% if row.active %} selected{% endif %}>Abilitato</option>
+              <option value="0"{% if not row.active %} selected{% endif %}>Disabilitato</option>
+            </select>
+            {% endif %}
+          </td>
+          <td class="account-action">
+            {% if own_account %}
+            <small>Modificabile da un altro amministratore</small>
+            {% else %}
+            <form action="{{ url_for('account_access', identity=row.id) }}" method="post" id="{{ form_id }}">
+              <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
+              <button class="button button-secondary" type="submit" aria-label="Verifica modifiche per {{ row.username }}">Verifica modifiche</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

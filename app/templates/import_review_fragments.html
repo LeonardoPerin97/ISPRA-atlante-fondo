@@ -1,0 +1,420 @@
+{% macro comparison(old, new, old_label="Originale", new_label="Proposto") %}
+<dl class="import-comparison">
+  <div><dt>{{ old_label }}</dt><dd>{{ old|import_value }}</dd></div>
+  <div><dt>{{ new_label }}</dt><dd>{{ new|import_value }}</dd></div>
+</dl>
+{% endmacro %}
+{% macro proposal_choice(name, value, label, changes, split=none) %}
+<label class="proposal-choice">
+  <input type="checkbox" class="import-visually-hidden" name="{{ name }}" value="{{ value }}"
+         data-choice-fields='{{ changes|tojson }}'{% if split %} data-territory-split='{{ split|tojson }}'{% endif %}>
+  <span class="button button-secondary proposal-apply">{{ label }}</span>
+  <span class="proposal-selected"><small>Scelta in bozza</small> <span class="list-text-action">Annulla</span><span class="import-visually-hidden"> · {{ label }}</span></span>
+</label>
+<p class="import-help" data-choice-notice hidden></p>
+{% endmacro %}
+{% macro issue_candidates(candidates, recheck_url, compact=false) %}
+<ul class="import-issue-candidates">
+  {% for item in candidates %}
+  <li>
+    {% if recheck_url and item.azioni %}
+    <details class="import-inset territory-proposal"{% if candidates|length == 1 and (not compact or item.azioni[0].etichetta is defined) %} open{% endif %}>
+      <summary>{{ item.label }}</summary>
+      {% for action in item.azioni %}
+        <div class="territory-option">
+          {% if action.etichetta is defined %}
+            {% set label = action.etichetta %}
+          {% elif action.modo == "sostituisci" %}
+            {% set label = "Sostituisci " ~ action.aree_incompatibili|join(", ") %}
+          {% elif action.modo == "mantieni" %}
+            {% set label = "Mantieni anche " ~ action.aree_incompatibili|join(", ") %}
+          {% else %}
+            {% set label = "Usa " ~ item.label %}
+          {% endif %}
+          <dl class="territory-comparison">
+            {% if action.bozza is defined %}
+              <div><dt>Comuni separati</dt><dd>{{ action.bozza.comuni|join(' | ') }}</dd></div>
+              <div><dt>Province da aggiungere</dt><dd>{{ action.bozza.province|map(attribute='valore')|join(' | ') }}</dd></div>
+            {% else %}
+            {% for field in action.confronto if not compact or field.prima != field.dopo %}
+              <div><dt>{{ field.campo|import_field }}</dt><dd>
+                {% if field.prima == field.dopo %}{{ field.dopo }} <small>· mantenuto</small>
+                {% else %}{{ field.prima|import_value }} <span aria-hidden="true">→</span><span class="import-visually-hidden"> diventa </span> {{ field.dopo|import_value }}{% endif %}
+              </dd></div>
+            {% endfor %}
+            {% endif %}
+          </dl>
+          {{ proposal_choice("territorio", action.choice, label, action.modifiche.keys()|list, action.bozza|default(none)) }}
+        </div>
+      {% endfor %}
+    </details>
+    {% else %}{{ item.label }} ({{ item.code }}){% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% endmacro %}
+{% macro apply_proposal(proposal, recheck_url) %}
+<div class="import-inline-proposal">
+  {% if proposal.voci_territoriali %}
+    <ul class="import-territory-changes">
+      {% for entry in proposal.voci_territoriali %}
+      <li>
+        <small>{{ entry.campo|import_field }}{% if entry.totale > 1 %} · Voce {{ entry.posizione }} di {{ entry.totale }}{% endif %}</small>
+        <strong>{{ entry.prima }}</strong>
+        {% if entry.dopo %}<span aria-hidden="true">→</span><span class="import-visually-hidden"> diventa </span> {{ entry.dopo|join(' | ') }}
+        {% else %}<span>· Rimozione della voce</span>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    {% for change in proposal.modifiche %}
+    <p><strong>{{ change.campo|import_field }}</strong> · {{ change.dopo|import_value }}</p>
+    {% endfor %}
+  {% endif %}
+  <p class="import-help">{{ proposal.motivo }}</p>
+  {% set label = "Applica queste correzioni" if proposal.modifiche|length > 1 or proposal.voci_territoriali|length > 1 else "Applica la proposta" %}
+  {{ proposal_choice("proposta", proposal.id, label, proposal.modifiche|map(attribute="campo")|list) }}
+</div>
+{% endmacro %}
+{% macro correct_field(field, issue) %}
+{% if field %}
+<button class="button button-secondary import-correct" type="button" data-import-correct="{{ field }}"
+        aria-label="Apri {{ issue.column|import_field }} in Modifica i dati"
+        {% if issue.area_item %}data-area-position="{{ issue.area_item[0] }}" data-area-value="{{ issue.value }}"{% endif %} hidden>Correggi il campo</button>
+{% endif %}
+{% endmacro %}
+{% macro field_heading(columns, warning=false, delegated=false) -%}
+<h3 class="import-field-heading{% if warning or delegated %} is-warning{% endif %}"><span>{% if delegated %}<strong class="import-warning-label">Parametro da verificare dall’amministratore</strong> ·{% elif warning %}<strong class="import-warning-label">Avviso</strong> campo{% else %}{{ "errore nel campo" if columns|length == 1 else "errore nei campi" }}{% endif %}</span> {% for column in columns %}<strong><code>{{ column }}</code></strong>{% if not loop.last %}, {% endif %}{% endfor %}</h3>
+{%- endmacro %}
+{% macro issue_list(issues, recheck_url=none, location="file", labels=none, corrections=none) %}
+<ul class="import-issues">
+  {% for issue in issues|sort(attribute="severity") %}
+  {% set row_error = location == "row" and issue.severity == "error" %}
+  <li class="{{ issue.severity }}"{% if row_error %} data-issue-editor="{{ (corrections or {}).get(issue.column, '') }}"{% if issue.delegated %} data-delegated{% endif %}{% endif %}>
+    {% set show_column = issue.column and issue.column not in ("file", "header", "database", "reference", "decisioni", "duplicati") %}
+    {% if location == "row" and issue.severity in ("error", "warning") and show_column %}
+    {{ field_heading([issue.column], warning=issue.severity == "warning", delegated=issue.delegated) }}
+    {% else %}
+    <div class="import-issue-heading">
+      <strong>{{ review_stage_labels[review_stage([issue.code], request.state.user.role == "admin")] if issue.severity == "error" and location != "document" else {"error": "Errore bloccante", "warning": "Avviso", "review": "Scelta da verificare"}[issue.severity] }}</strong>
+      {% if location == "file" and (issue.sheet or issue.line) %}
+        <span>{% if issue.sheet %}Foglio {{ issue.sheet }}{% endif %}{% if issue.sheet and issue.line %} · {% endif %}{% if issue.line %}Riga {{ issue.line }}{% endif %}</span>
+      {% endif %}
+      {% set show_line = location == "warnings" and issue.line %}
+      {% if show_line or show_column %}
+        <span>{% if show_line %}Riga {{ issue.line }}{% if show_column %} · {% endif %}{% endif %}{% if show_column %}
+          {%- if location == "document" %}{{ (labels or {}).get(issue.column) or issue.column|import_field }}
+          {%- else %}Colonna <code>{{ issue.column }}</code>{% endif %}{% endif %}</span>
+      {% endif %}
+    </div>
+    {% endif %}
+    {% if row_error and issue.delegated %}
+    <p class="import-help" data-delegated-note>{{ "Puoi inviare il contributo." if can_confirm else "L’amministratore verificherà questo parametro dopo l’invio." }}</p>
+    {% else %}<p>{{ issue.message }}</p>{% endif %}
+    {% if issue.value %}<p class="import-help import-wrap">Valore letto · {{ issue.value }}</p>{% endif %}
+    {% if issue.suggestion and not (row_error and issue.delegated) %}<p class="import-help">{{ issue.suggestion }}</p>{% endif %}
+    {% if recheck_url and issue.code == "unknown_parameter" %}
+    <p class="import-help"><a href="{{ url_for('vocabulary_home').include_query_params(q=(issue.value or '')[:200]) }}"
+       target="_blank" rel="noopener">Apri Vocabolari</a></p>
+    {% endif %}
+    {% if issue.candidates %}{{ issue_candidates(issue.candidates, recheck_url) }}{% endif %}
+    {% for proposal in issue.proposals|default(()) %}{{ apply_proposal(proposal, recheck_url) }}{% endfor %}
+    {{ correct_field((corrections or {}).get(issue.column), issue) }}
+  </li>
+  {% endfor %}
+</ul>
+{% endmacro %}
+{% macro territory_issues(issues, recheck_url, corrections) %}
+{% for column, items in issues|selectattr("area_item")|groupby("column") %}
+  <section class="import-area-issues error">
+    {{ field_heading([column]) }}
+    <ul class="import-area-items">
+      {% for issue in items|sort(attribute="area_item") %}
+      {% set position, total = issue.area_item %}
+      <li class="import-area-issue" data-issue-editor="{{ corrections.get(column, '') }}">
+        <div class="import-area-issue-title">
+          <strong>{{ issue.value }}</strong>
+          {% if total > 1 %}<span>Voce {{ position }} di {{ total }}</span>{% endif %}
+        </div>
+        <p>{{ issue.message }}</p>
+        {% if issue.candidates %}
+          <h4>Proposte per questa voce</h4>
+          {{ issue_candidates(issue.candidates, recheck_url, compact=true) }}
+        {% endif %}
+        {% for proposal in issue.proposals %}{{ apply_proposal(proposal, recheck_url) }}{% endfor %}
+        {{ correct_field(corrections.get(column), issue) }}
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+{% endfor %}
+{% endmacro %}
+{% macro editor_field(editor) %}
+<div class="import-editor">
+  <input type="hidden" id="edit-{{ editor.key }}" name="manuale" value="{{ editor.key }}" {% if not editor.selected %}disabled{% endif %}>
+  <label for="value-{{ editor.key }}">{{ editor.label }}</label>
+  <textarea id="value-{{ editor.key }}" name="valore:{{ editor.key }}" rows="2" maxlength="32767"
+            data-manual-check="edit-{{ editor.key }}"{% if editor.selected %} data-reviewed{% endif %}>{{ editor.value }}</textarea>
+</div>
+{% endmacro %}
+
+{% macro edit_document(row) %}
+<details class="import-subdetail import-editors" id="import-editor-{{ row.line }}" data-import-editors
+         data-existing-matrices='{{ row.existing_matrices|tojson }}' data-list-models='{{ row.list_models|tojson }}'
+         data-field-order='{{ row.field_order|tojson }}'>
+  <summary>Modifica i dati</summary>
+  {% for group, heading in review_field_groups %}
+  {% set existing = row.editors|selectattr("key", "review_field_group", group)|list %}
+  {% set extra = row.extra_editors|selectattr("0", "review_field_group", group)|list %}
+  {% if existing or extra %}
+  <section class="import-field-group">
+    <h3>{{ heading }}</h3>
+    <div class="import-edit-grid" data-import-extra='{{ extra|tojson }}'>
+      {% for editor in existing %}{{ editor_field(editor) }}{% endfor %}
+    </div>
+    {% if extra %}<noscript><div class="import-edit-grid">
+      {% for key,label,value in extra %}{{ editor_field({"key":key,"label":label,"value":value}) }}{% endfor %}
+    </div></noscript>{% endif %}
+  </section>
+  {% endif %}
+  {% endfor %}
+</details>
+{% endmacro %}
+
+{% macro applied_corrections(proposals, raw) %}
+{% set applied = proposals|selectattr("stato", "in", ("confermata", "manuale"))|list %}
+{% if applied %}
+<details class="import-subdetail applied-correction">
+  <summary>Correzione applicata</summary>
+  {% for proposal in applied %}
+    {% for change in proposal.modifiche %}
+    <h4>{{ change.campo|import_field }}</h4>
+    <dl class="import-comparison">
+      {% for side in change|correction_diff(raw) %}
+      <div><dt>{{ "Valore nel file" if loop.first else "Valore corretto" }}</dt>
+        {% set style = "diff-old" if loop.first else "diff-new" %}
+        <dd>{% for part, changed in side %}{% if changed %}<mark class="{{ style }}">{{ part }}</mark>{% else %}{{ part }}{% endif %}{% else %}—{% endfor %}</dd>
+      </div>{% endfor %}
+    </dl>
+    {% endfor %}
+    {% if proposal.stato == "confermata" %}<input type="hidden" name="proposta" value="{{ proposal.id }}">{% endif %}
+  {% endfor %}
+</details>
+{% endif %}
+{% endmacro %}
+{% macro file_duplicates(cases) %}
+{% if cases %}
+<section class="panel import-card import-file-duplicates"{% if not has_shown_group %} hidden{% endif %}>
+  <h2>Possibili doppioni nello stesso file</h2>
+  <p class="import-help">Controlla le righe che condividono un link alla fonte o hanno gli stessi dati. Le coincidenze di titolo, anno e autore sono avvisi facoltativi. Puoi scegliere quale importare oppure conservarle tutte.</p>
+  {% for case in cases %}
+  <details class="import-inset import-file-duplicate" id="import-duplicate-{{ case.id }}"
+           {% if not shown_lines.intersection(case.righe) %}hidden{% endif %} data-review-context data-first-row="import-row-{{ case.righe[0] }}">
+    <summary>
+      <strong>{{ case.titolo }}</strong> · Righe {{ case.righe[:6]|join(", ") }}
+      {% if case.righe|length > 6 %} e altre {{ case.righe|length - 6 }}{% endif %}
+      <span class="import-badge {{ 'ready' if case.scelta else 'review' }}" data-file-duplicate-status aria-live="polite">
+        {% if case.facoltativo and not case.scelta %}Avviso bibliografico{% elif case.da_correggere %}Da correggere{% elif case.scelta == "tutte" %}Tutte le righe{% elif case.scelta %}Solo la riga {{ case.scelta }}{% else %}Da decidere{% endif %}
+      </span>
+    </summary>
+    {% if case.facoltativo %}<p class="import-help">Titolo, anno e autore coincidono. Se prosegui senza scegliere, tutte le righe restano incluse.</p>{% endif %}
+    {% if case.link %}<p class="import-help import-wrap">Link condiviso · {{ case.link|join(" · ") }}</p>{% endif %}
+    {% if case.da_correggere %}<p class="import-help">Correggi le righe segnalate e premi <b>Salva e verifica</b> prima di decidere quali importare.</p>{% else %}
+    <div class="import-file-duplicate-choice">
+      <label>Quali righe vuoi importare?
+        <select name="doppione-file:{{ case.id }}" data-file-duplicate-choice {% if case.facoltativo %}data-optional{% endif %}>
+          <option value="">{{ "Nessuna esclusione (facoltativo)" if case.facoltativo else "Da decidere" }}</option>
+          {% for line in case.righe %}
+          {% if case.righe|length <= 25 or line in visible_lines or line == case.scelta %}
+          <option value="{{ line }}"{% if case.scelta == line %} selected{% endif %}>Importa solo la riga {{ line }} · {{ case.titoli[loop.index0] }}</option>
+          {% endif %}
+          {% endfor %}
+          <option value="tutte"{% if case.scelta == "tutte" %} selected{% endif %}>Mantieni tutte le righe</option>
+        </select>
+      </label>
+      {% if case.righe|length > 25 %}<p class="import-help">Sono elencate le righe del gruppo visibili in questa pagina e la scelta già salvata. Per scegliere un’altra riga, apri la sua pagina.</p>{% endif %}
+    </div>
+    {% endif %}
+  </details>
+  {% endfor %}
+</section>
+{% endif %}
+{% endmacro %}
+{% macro row_heading(row) %}
+  <span class="import-row-location"><strong>Riga {{ row.line }}</strong></span>
+  <span class="import-row-title import-wrap">
+    <strong>{{ row.title }}</strong>
+    {% if row.problem_fields %}<small>{{ row.problem_fields|join(" · ") }}</small>{% endif %}
+    {% if row.duplicate_choice %}<small>{{ row.duplicate_choice }}</small>
+    {% elif row.status_code == "error" and (row.cases or row.file_duplicate_cases) %}<small>Possibile doppione</small>{% endif %}
+    {% if row.warnings %}<small>{{ row.warnings }} {{ "avviso" if row.warnings == 1 else "avvisi" }}</small>{% endif %}
+  </span>
+  <span class="preview-row-state import-row-status">
+    <span class="import-badge {{ row.tone }}">{{ row.label }}</span>
+    {% if request.state.user.role != "admin" and row.stage and row.stage != editorial_review_stage %}
+    <small data-submission-block>Blocca l’invio</small>
+    {% endif %}
+  </span>
+{% endmacro %}
+{% macro review_rows(rows, decisions, reason_labels, update_existing, recheck_url) %}
+  {% if rows %}
+  <div class="import-rows">
+  {% for row in rows %}
+    {% if paged and row.line != line %}
+    <a class="import-row import-row-link" id="import-row-{{ row.line }}" href="{{ navigation.detail('import_preview', draft_id=draft.id).include_query_params(pagina=page, segnalate=attention|int, riga=row.line) }}#import-row-{{ row.line }}">
+      {{ row_heading(row) }}
+    </a>
+    {% else %}
+    <details class="import-row" id="import-row-{{ row.line }}" data-review-context {% if paged or row.line == jump_line or (row.line == line and attention) %}open{% endif %}
+             data-operation="{{ row.operation }}"{% if row.pending_duplicate or row.pending_file_duplicate %} data-awaits-duplicate{% endif %}
+             data-review-row="{{ row.sheet }}:{{ row.line }}"{% if row.attention %} data-attention{% elif attention and row.line != line %} hidden{% endif %}>
+      <summary>{{ row_heading(row) }}</summary>
+      <div class="import-row-body">
+        {% for context in row.contexts %}
+        <section class="import-list-panel parent-review" data-parent-review='{{ context|tojson }}'>
+          {{ field_heading(context.columns|map(attribute="column")|list) }}
+          <p data-parent-members>{{ context.label }} {{ "riconosciuti" if context.field == "area_comune" else "riconosciute" }} · {{ context.members|map(attribute="label")|join(", ") }}</p>
+          <div class="parent-options"></div>
+          <noscript>Correggi i campi territoriali in <b>Modifica i dati</b>.</noscript>
+        </section>
+        {% endfor %}
+        {% for group in row.list_groups %}
+        <div data-list-fallback>
+          {{ territory_issues(group.fallback, recheck_url, row.correction_fields) }}
+          {{ issue_list(group.fallback|rejectattr("area_item"), recheck_url, location="row", corrections=row.correction_fields) }}
+        </div>
+        <section class="import-list-panel" data-list-panel data-list-key="{{ group.key }}"
+                 data-list-model='{{ group.model|tojson }}' hidden>
+          {{ field_heading([group.column]) }}
+          {% if group.model["items"]|selectattr("delegated")|list %}
+          <p class="import-help" data-delegated-note hidden></p>
+          {% endif %}
+          {% for slot, candidates in group.branches.items() %}
+          <div data-branch-slot="{{ slot }}">{{ issue_candidates(candidates, recheck_url, compact=true) }}</div>
+          {% endfor %}
+        </section>
+        {% endfor %}
+        {{ territory_issues(row.standard_issues, recheck_url, row.correction_fields) }}
+        {% set other_issues = row.standard_issues|rejectattr("area_item")|list %}
+        {% set problems = other_issues|rejectattr("severity", "equalto", "warning")|list %}
+        {% if problems %}{{ issue_list(problems, recheck_url, location="row", corrections=row.correction_fields) }}{% endif %}
+        {% for case in row.file_duplicate_cases %}
+          <p class="import-help">Possibile doppione nel file · <a data-import-duplicate-link href="#import-duplicate-{{ case.id }}">Confronta le righe {{ case.righe[:6]|join(", ") }}{% if case.righe|length > 6 %} e altre {{ case.righe|length - 6 }}{% endif %}</a></p>
+        {% endfor %}
+        {% for proposal in row.proposals if proposal.stato == "da_confermare" %}
+          <div data-row-proposal>{{ apply_proposal(proposal, recheck_url) }}</div>
+        {% endfor %}
+        {% set admin = request.state.user.role == "admin" %}
+        {% for case in row.cases if not admin or case.stato == "da_correggere" %}
+        <section class="import-inset import-duplicates">
+          <h3 class="import-duplicate-title">Possibile doppione nel catalogo</h3>
+          {% for candidate in case.candidati %}<p class="import-wrap"><a href="{{ url_for('document_detail', document_id=candidate.id_catalogo) }}">{{ candidate.id_catalogo }} · {{ candidate.titolo }}</a> · {% for reason in candidate.segnali %}{{ reason_labels[reason] }}{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endfor %}
+          {% if case.stato == "da_correggere" %}
+          <p class="import-help">Correggi la riga e premi <b>Salva e verifica</b>.</p>
+          {% endif %}
+          {% if not admin %}
+          <p class="import-help">L’amministratore deciderà se integrare il documento già pubblicato o mantenere i due documenti distinti.</p>
+          {% endif %}
+        </section>
+        {% endfor %}
+        {% for case in row.cases if admin and case.stato != "da_correggere" %}
+        {% set chosen = decisions.duplicates.get(case.id) %}
+        <section class="import-inset import-duplicates" data-import-case data-case-state="{{ case.stato }}">
+          <h3 class="import-duplicate-title"><span class="import-badge review">Possibile doppione</span></h3>
+          <label>Come vuoi trattare questo documento?
+            <select name="doppione:{{ case.id }}" data-import-target>
+              <option value="">Da decidere</option>
+              <option value="mantieni_separato" {% if chosen and chosen.action == "mantieni_separato" %}selected{% endif %}>Mantieni come documento distinto</option>
+              {% for candidate in case.candidati %}
+              <option value="scheda:{{ loop.index0 }}" {% if chosen and chosen.target == candidate.id_catalogo %}selected{% endif %}>
+                Integra nel documento {{ candidate.id_catalogo }} · {{ candidate.titolo }}
+              </option>
+              {% endfor %}
+            </select>
+          </label>
+          <p class="import-help import-choice-help" data-case-help aria-live="polite">{% if case.stato == "da_decidere" %}Scegli come trattare il doppione e completa le scelte sui valori diversi prima della verifica.{% endif %}</p>
+          {% for candidate in case.candidati %}
+          {% set n = loop.index0 %}
+          <div class="import-candidate">
+            <h4 class="import-wrap"><a href="{{ url_for('document_detail', document_id=candidate.id_catalogo) }}" target="_blank" rel="noopener">{{ candidate.titolo }} · {{ candidate.id_catalogo }}</a></h4>
+            <p>{% for reason in candidate.segnali %}{{ reason_labels[reason] }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+            {% for data in row.save_data if data.id == candidate.id_catalogo and data.has_catalogue %}
+            <details class="import-subdetail"><summary>Confronta i dati con il catalogo</summary>
+              <table class="import-save-table"><thead><tr><th>Campo</th><th>In catalogo</th><th>{{ data.after_label }}</th></tr></thead>
+              <tbody>{% for field, before, after in data.fields %}<tr><th>{{ field|import_field }}</th><td>{{ before|import_document_value(field) }}</td><td>{{ after|import_document_value(field) }}</td></tr>{% endfor %}</tbody></table>
+            </details>
+            {% endfor %}
+            {% for field, values in candidate.integrazioni.items() %}
+              <h4>{{ field|import_field }} · Integrazione proposta</h4>
+              {{ comparison(values.catalogo, values.contributo, "In catalogo", "Con l’integrazione") }}
+            {% endfor %}
+            {% for field, values in candidate.conflitti.items() %}
+              {% set label = candidate.get("etichette", {}).get(field) or field|import_field %}
+              <div class="import-duplicate-conflict">
+                <h4>{{ label }} <span class="import-badge review">Valori diversi</span></h4>
+                {{ comparison(values.catalogo, values.contributo, "In catalogo", "Nel contributo") }}
+                {% set choice = chosen.fields.get(field) if chosen and chosen.target == candidate.id_catalogo else "" %}
+                <label class="import-conflict-choice" data-import-choose="scheda:{{ n }}">
+                  <strong>Valore da conservare</strong> per {{ label }}
+                  <select name="scelta:{{ case.id }}:{{ n }}:{{ field }}">
+                    <option value="">Da decidere</option>
+                    <option value="catalogo" {% if choice == "catalogo" %}selected{% endif %}>Mantieni il valore in catalogo</option>
+                    <option value="contributo" {% if choice == "contributo" %}selected{% endif %}>Usa il valore del contributo</option>
+                  </select>
+                </label>
+              </div>
+            {% endfor %}
+          </div>
+          {% endfor %}
+          <label>Motivo della scelta (facoltativo)
+            <input type="text" name="motivo:{{ case.id }}" value="{{ chosen.reason if chosen else '' }}" maxlength="1500">
+          </label>
+
+        </section>
+        {% endfor %}
+        {% set warnings = other_issues|selectattr("severity", "equalto", "warning")|list %}
+        {% if warnings %}
+        <details class="import-subdetail preview-warnings"><summary>Avvisi ({{ warnings|length }})</summary>
+          {{ issue_list(warnings, recheck_url, location="row", corrections=row.correction_fields) }}
+        </details>
+        {% endif %}
+        {% if row.operation != "escludi_duplicato_file" %}
+        {% set data = row.save_data[0] %}
+        <details class="import-subdetail"><summary>Dati che saranno pubblicati</summary>
+          {% if data.after_label != "Da salvare" %}<p class="import-help">Qui vedi i valori del file. I dati definitivi dipendono dalla scelta sul doppione.</p>
+          {% elif row.stage or row.status_code in ("review", "error") %}<p class="import-help">Valori provvisori in attesa della verifica.</p>{% endif %}
+          {% for group, heading in review_field_groups %}
+          {% set fields = data.fields|selectattr("0", "review_field_group", group)|list %}
+          {% if fields %}
+          <section class="import-field-group"><h3>{{ heading }}</h3>
+            <dl class="preview-values">{% for field, before, after in fields %}
+              <div><dt>{{ field|import_field }}</dt><dd>{{ after|import_document_value(field) }}</dd>
+                {% for label, original in row.original_values.get(field, ()) %}<dd class="import-help">Nel file · {{ label }} · {{ original or "—" }}</dd>{% endfor %}</div>
+            {% endfor %}</dl>
+          </section>
+          {% endif %}
+          {% endfor %}
+        </details>
+        {% endif %}
+        {{ edit_document(row) }}
+        {{ applied_corrections(row.proposals, row.raw) }}
+        {% if row.update_changes %}
+        <details class="import-subdetail" data-update-changes>
+          <summary>Modifiche da salvare nel catalogo</summary>
+          <table class="import-save-table">
+            <thead><tr><th>Campo</th><th>In catalogo</th><th>Dopo il salvataggio</th></tr></thead>
+            <tbody>{% for field, change in row.update_changes.items() %}
+              <tr><th scope="row">{{ field|import_field }}</th>
+                <td>{{ change.prima|import_document_value(field) }}</td>
+                <td>{{ change.dopo|import_document_value(field) if change.dopo else "Campo svuotato" }}</td></tr>
+            {% endfor %}</tbody>
+          </table>
+        </details>
+        {% endif %}
+      </div>
+    </details>
+    {% endif %}
+  {% endfor %}
+  </div>
+  {% endif %}
+{% endmacro %}

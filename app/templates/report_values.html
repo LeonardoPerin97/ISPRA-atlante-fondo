@@ -1,0 +1,7 @@
+{% macro value(text) -%}
+  {%- if text|length > 180 or text.count('\n') > 4 -%}
+    <details class="history-value"><summary>{{ text|truncate(85, true, '…', 0) }} <span>· Mostra tutto</span></summary><div>{{ text }}</div></details>
+  {%- else -%}
+    {{ text }}
+  {%- endif -%}
+{%- endmacro %}

@@ -1,0 +1,18 @@
+{% extends "import_base.html" %}
+{% block title %}Accorpamento completato · Atlante del Fondo{% endblock %}
+{% block heading %}Doppioni nel catalogo{% endblock %}
+{% block import_content %}
+<section class="import-merge-heading">
+  <p><a href="{{ url_for('merge_home') }}">Torna ai doppioni</a></p>
+  <h2>Accorpamento completato</h2>
+  <p class="import-lead"><code>{{ event.retired_id }}</code> è stato accorpato in
+    <a href="{{ url_for('document_detail', document_id=event.kept_id) }}">{{ event.kept_id }}</a>.
+  </p>
+</section>
+<section class="panel import-card">
+  <h2>{{ plan.dopo.titolo }}</h2>
+  <p>Confermato da <strong>{{ event.reviewer }}</strong> il {{ event.merged_at|import_time }}.</p>
+  <p>Provenienze trasferite: {{ plan.provenienze[event.retired_id]|length }}.</p>
+  <a class="button button-secondary" href="{{ url_for('merge_report', event_id=event.id) }}">Scarica il rapporto JSON</a>
+</section>
+{% endblock %}
