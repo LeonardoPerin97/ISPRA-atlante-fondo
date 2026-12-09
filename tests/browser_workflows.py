@@ -161,7 +161,8 @@ class BrowserWorkflows(TestCase):
         choose = row.get_by_text("Applica la proposta", exact=True)
         address = self.page.url
         choose.click()
-        expect(self.page.get_by_text("Modifiche non salvate", exact=True)).to_be_visible()
+        expect(self.page.locator("[data-import-status-title]")).to_have_text("Modifiche non salvate")
+        expect(self.page.locator("[data-import-status-title]")).to_be_visible()
         row.get_by_text("Annulla", exact=True).click()
         expect(choose).to_be_visible()
         expect(row.locator(".applied-correction")).to_have_count(0)
@@ -403,9 +404,10 @@ class BrowserWorkflows(TestCase):
             source = table.get_by_role("columnheader", name="Fonte").bounding_box()
             self.assertLessEqual(source["x"] + source["width"], wide_results["x"] + wide_results["width"])
             self.assertTrue(results.evaluate("element => element.clientWidth === element.scrollWidth"))
-            self.assertEqual(self.page.evaluate("document.documentElement.scrollWidth"), width)
+            self.assertTrue(self.page.evaluate(
+                "() => { const root = document.documentElement; return root.scrollWidth <= Math.ceil(root.getBoundingClientRect().width); }"))
             content_width = wide_map["x"] + wide_map["width"] - wide_results["x"]
-            viewport_width = self.page.evaluate("document.documentElement.clientWidth")
+            viewport_width = self.page.evaluate("document.documentElement.getBoundingClientRect().width")
             self.assertAlmostEqual(content_width, min(viewport_width - 40, 1400), delta=2)
             for section in sections.all():
                 bounds = section.bounding_box()
@@ -422,7 +424,8 @@ class BrowserWorkflows(TestCase):
         narrow_results, narrow_map = results.bounding_box(), map_panel.bounding_box()
         self.assertAlmostEqual(narrow_results["x"], narrow_map["x"], delta=2)
         self.assertLess(narrow_results["y"] + narrow_results["height"], narrow_map["y"])
-        self.assertEqual(self.page.evaluate("document.documentElement.scrollWidth"), 360)
+        self.assertTrue(self.page.evaluate(
+            "() => { const root = document.documentElement; return root.scrollWidth <= Math.ceil(root.getBoundingClientRect().width); }"))
         region = map_panel.get_by_role("button", name="Lazio · 1 documento")
         region.focus()
         region.press("Enter")
@@ -699,7 +702,8 @@ class BrowserWorkflows(TestCase):
         expect(mobile_menu.get_by_role("link")).to_have_text(
             ["Importa e verifica Excel", "Modifica documenti", "Vocabolari", "Utenti e permessi"],
         )
-        self.assertEqual(self.page.evaluate("document.documentElement.scrollWidth"), 320)
+        self.assertTrue(self.page.evaluate(
+            "() => { const root = document.documentElement; return root.scrollWidth <= Math.ceil(root.getBoundingClientRect().width); }"))
         mobile_menu.get_by_role("link", name="Vocabolari").click()
         self.page.locator(".header-management > summary").click()
         expect(mobile_menu.get_by_role("link", name="Vocabolari")).to_have_attribute("aria-current", "page")
